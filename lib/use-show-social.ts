@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { api } from './api-client';
 import { useLoad } from './use-load';
 import type { RatingSummary, ShowSocial } from './social';
@@ -8,8 +8,10 @@ import type { RatingSummary, ShowSocial } from './social';
 const EMPTY: ShowSocial = { ratings: {}, commentCounts: {} };
 
 /** Ratings and comment counts for a show page, with the actions that change them. */
-export function useShowSocial(showName: string | null) {
-  const [social, setSocial] = useState<ShowSocial>(EMPTY);
+export function useShowSocial(showName: string | null, initial?: ShowSocial) {
+  const [social, setSocial] = useState<ShowSocial>(initial ?? EMPTY);
+  // With server-provided data there is nothing to fetch on arrival.
+  const skipFirstLoad = useRef(initial !== undefined);
 
   const reload = useCallback(async () => {
     if (!showName) return;
@@ -19,7 +21,14 @@ export function useShowSocial(showName: string | null) {
       // Ratings are an extra: the page still works without them.
     }
   }, [showName]);
-  useLoad(reload);
+  const loadOnArrival = useCallback(async () => {
+    if (skipFirstLoad.current) {
+      skipFirstLoad.current = false;
+      return;
+    }
+    await reload();
+  }, [reload]);
+  useLoad(loadOnArrival);
 
   const rate = useCallback(
     async (targetKey: string, score: number | null) => {

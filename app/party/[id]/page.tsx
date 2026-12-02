@@ -27,7 +27,7 @@ type Phase =
 
 function Frame({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-gradient-to-b from-gray-900 to-black text-white flex items-center justify-center py-10">
+    <div className="min-h-screen bg-canvas text-gray-50 flex items-center justify-center py-10">
       <div className="w-full max-w-md px-8">
         <div className="text-center mb-8">
           <Link href="/" className="text-4xl font-bold text-red-500">
@@ -466,7 +466,7 @@ function Room({
   }
 
   return (
-    <div className="min-h-screen bg-black text-white">
+    <div className="min-h-screen bg-canvas text-gray-50">
       <header className="px-4 sm:px-6 py-3 border-b border-gray-800 flex items-center justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-3">

@@ -156,12 +156,18 @@ export async function buildHome(viewerId: string): Promise<HomeData> {
     'Popular on Streamour',
     cards.filter(card => card.viewers > 0).sort((a, b) => b.viewers - a.viewers || a.name.localeCompare(b.name))
   );
-  add(
-    'top-rated',
-    'Top rated',
-    cards.filter(card => card.rating).sort((a, b) => b.rating!.average - a.rating!.average || b.rating!.count - a.rating!.count)
-  );
-  add('new', 'Recently added', [...cards].sort((a, b) => b.addedAt - a.addedAt).slice(0, 12));
+  // These two only say something once there is enough to rank or to be new among.
+  const rated = cards.filter(card => card.rating);
+  if (rated.length >= 3) {
+    add(
+      'top-rated',
+      'Top rated',
+      rated.sort((a, b) => b.rating!.average - a.rating!.average || b.rating!.count - a.rating!.count)
+    );
+  }
+  if (cards.length > 12) {
+    add('new', 'Recently added', [...cards].sort((a, b) => b.addedAt - a.addedAt).slice(0, 12));
+  }
 
   const categories = [...new Set(cards.flatMap(card => card.categories))].sort((a, b) => a.localeCompare(b));
   for (const category of categories) {

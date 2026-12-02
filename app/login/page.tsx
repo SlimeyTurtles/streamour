@@ -40,7 +40,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-gray-900 to-black text-white flex items-center justify-center">
+    <div className="min-h-screen bg-canvas text-gray-50 flex items-center justify-center">
       <div className="w-full max-w-md px-8">
         <div className="text-center mb-8">
           <h1 className="text-5xl font-bold text-red-500 mb-2">Streamour</h1>

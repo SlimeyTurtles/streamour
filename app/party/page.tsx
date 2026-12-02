@@ -1,80 +1,116 @@
-'use client';
-
-import { useCallback, useState } from 'react';
 import Link from 'next/link';
-import PageShell from '@/components/PageShell';
-import { Card, Notice } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api-client';
-import { useLoad } from '@/lib/use-load';
-import { useMe } from '@/lib/use-me';
+import AppShell from '@/components/AppShell';
+import { PosterFallback } from '@/components/PosterCard';
+import { StartPartyButton } from '@/components/ShowActions';
+import { recentShows } from '@/lib/activity';
+import { episodeKeysOf, scanLibrary } from '@/lib/library';
+import { imageUrl } from '@/lib/images';
+import { listPartiesFor } from '@/lib/party';
+import { requireViewer } from '@/lib/viewer';
 
-interface PartyRow {
-  id: string;
-  showName: string;
-  seasonName: string;
-  episodeName: string;
-  hostName: string;
-  isHost: boolean;
-  online: number;
-}
+export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Watch parties - Streamour' };
 
-export default function PartiesPage() {
-  const { me } = useMe();
-  const [parties, setParties] = useState<PartyRow[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+export default async function PartiesPage() {
+  const { user, menu } = await requireViewer();
+  const [parties, shows, recent] = await Promise.all([
+    listPartiesFor(user.id),
+    scanLibrary(),
+    recentShows(user.id, 100),
+  ]);
 
-  const load = useCallback(async () => {
-    try {
-      const data = await api<{ parties: PartyRow[] }>('/api/party');
-      setParties(data.parties);
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }, []);
-  useLoad(load);
+  // Each show starts at the episode you were last on, else its first one.
+  // Shows you watched most recently come first.
+  const lastEpisode = new Map(recent.map(row => [row.showName, row]));
+  const startable = shows
+    .map(show => {
+      const keys = episodeKeysOf(show);
+      const last = lastEpisode.get(show.name);
+      const episodeKey = last && keys.includes(last.episodeKey) ? last.episodeKey : keys[0];
+      return { show, episodeKey, lastWatched: last?.lastWatchedAt.getTime() ?? 0 };
+    })
+    .filter(entry => entry.episodeKey)
+    .sort((a, b) => b.lastWatched - a.lastWatched || a.show.name.localeCompare(b.show.name));
 
   return (
-    <PageShell title="Watch parties" me={me}>
-      <div className="space-y-6">
-        {error && <Notice kind="error">{error}</Notice>}
-        <Card title="Your rooms">
-          {!parties ? (
-            <p className="text-sm text-gray-400">Loading…</p>
-          ) : parties.length === 0 ? (
-            <p className="text-sm text-gray-500">You are not in any watch party right now.</p>
-          ) : (
-            <ul className="divide-y divide-gray-800">
-              {parties.map(party => (
-                <li key={party.id}>
-                  <Link href={`/party/${party.id}`} className="py-3 flex items-center justify-between gap-4 hover:opacity-80">
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium truncate">
-                        {party.showName} · {party.seasonName} · {party.episodeName}
-                      </span>
-                      <span className="block text-xs text-gray-500">
-                        {party.isHost ? 'You are the host' : `Hosted by ${party.hostName}`} · {party.online} here now
-                      </span>
+    <AppShell me={menu}>
+      <h1 className="text-2xl font-bold">Watch parties</h1>
+      <p className="text-gray-400 mt-1 max-w-2xl text-sm">
+        Everyone in a room sees the same moment. Friends with an account open your link; anyone else joins as a guest
+        with the room&apos;s 4-digit code.
+      </p>
+
+      {parties.length > 0 && (
+        <section className="mt-6">
+          <h2 className="text-lg font-bold mb-3">Your rooms</h2>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {parties.map(party => (
+              <li key={party.id}>
+                <Link
+                  href={`/party/${party.id}`}
+                  prefetch={false}
+                  className="block rounded-xl bg-gray-900 hover:bg-gray-800 ring-1 ring-gray-800 p-4 transition-colors"
+                >
+                  <span className="flex items-center gap-2 text-xs font-semibold text-live">
+                    <span className="w-2 h-2 rounded-full bg-live" aria-hidden="true" />
+                    {party.online > 0 ? `${party.online} here now` : 'Open room'}
+                  </span>
+                  <span className="block mt-2 font-semibold truncate">{party.showName}</span>
+                  <span className="block text-sm text-gray-400 truncate">
+                    {party.seasonName} · {party.episodeName}
+                  </span>
+                  <span className="block text-xs text-gray-500 mt-2">
+                    {party.isHost ? 'You are the host' : `Hosted by ${party.hostName}`}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="mt-8">
+        <h2 className="text-lg font-bold mb-3">Start a room</h2>
+        {startable.length === 0 ? (
+          <p className="text-gray-400 text-sm">There is nothing in the library to watch yet.</p>
+        ) : (
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {startable.map(({ show, episodeKey }) => {
+              const [, seasonName = '', fileName = ''] = episodeKey.split('/');
+              return (
+                <li key={show.id} className="flex items-center gap-3 rounded-xl bg-gray-900 ring-1 ring-gray-800 p-3">
+                  <span className="relative block w-12 shrink-0 aspect-[2/3] rounded-md overflow-hidden bg-gray-800">
+                    {show.thumbnail ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- resized by our own /api/img
+                      <img
+                        src={imageUrl(show.thumbnail, 160)}
+                        alt=""
+                        width={160}
+                        height={240}
+                        loading="lazy"
+                        decoding="async"
+                        className="absolute inset-0 w-full h-full object-cover"
+                      />
+                    ) : (
+                      <PosterFallback name="" />
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold text-sm truncate">{show.name}</span>
+                    <span className="block text-xs text-gray-400 truncate">
+                      {seasonName} · {fileName.replace(/\.(mkv|mp4)$/i, '')}
                     </span>
-                    <span className="text-sm text-red-400 shrink-0">Open →</span>
-                  </Link>
+                  </span>
+                  <StartPartyButton episodeKey={episodeKey} label="Start" size="sm" tone="primary" />
                 </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-        <Card title="Start one">
-          <p className="text-sm text-gray-400">
-            Open any episode and press <span className="text-gray-200 font-medium">Watch together</span>, or use the{' '}
-            <span className="text-gray-200 font-medium">Party</span> button on an episode in a show&apos;s page. You get a link
-            to share: friends with an account just open it, and anyone else can join as a guest with the room&apos;s 4-digit code.
-          </p>
-          <p className="mt-4">
-            <Link href="/" className="text-red-400 hover:text-red-300 underline text-sm">
-              Browse shows
-            </Link>
-          </p>
-        </Card>
-      </div>
-    </PageShell>
+              );
+            })}
+          </ul>
+        )}
+        <p className="text-xs text-gray-500 mt-3">
+          You can also start one from any episode: the screen icon next to it, or on the video while you watch.
+        </p>
+      </section>
+    </AppShell>
   );
 }
