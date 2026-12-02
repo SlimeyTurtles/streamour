@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 // Newest first. The first entry's version is the current site version.
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.7.0',
+    date: '2026-12-02',
+    title: 'Watch parties, sub or dub',
+    changes: {
+      added: [
+        'Watch parties: press Watch together on any episode to open a room where everyone sees the same moment. Play, pause or jump for one and it happens for all',
+        'Room chat, and a list of who is in the room',
+        'Guests: people without an account can join a room with its link and 4-digit room code',
+        'The host can make others room admins, pick the next episode, remove people and end the party',
+        'Choose the audio track (sub, dub or any other) and the subtitles of an episode, in the normal player and in watch parties. Your choice of language is remembered',
+        'In a watch party the host can set the same audio and subtitles for everyone, or let each person pick their own',
+      ],
+    },
+  },
+  {
     version: '1.6.0',
     date: '2026-12-02',
     title: 'Friends, ratings and comments',

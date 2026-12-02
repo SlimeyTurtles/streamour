@@ -3,7 +3,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { existsSync } from 'fs';
 import { resolveMediaPath } from '@/lib/media-path';
-import { requireSession } from '@/lib/auth';
+import { requireMediaAccess } from '@/lib/media-access';
 import { thumbnailCachePath } from '@/lib/cache';
 import { spawn } from 'child_process';
 import { Readable } from 'stream';
@@ -122,11 +122,10 @@ export async function HEAD(
   request: NextRequest,
   { params }: { params: Promise<{ path: string[] }> }
 ) {
-  if ((await requireSession()) instanceof NextResponse) {
+  const { path: pathSegments } = await params;
+  if (await requireMediaAccess(pathSegments)) {
     return new NextResponse(null, { status: 401 });
   }
-
-  const { path: pathSegments } = await params;
   const filePath = resolveMediaPath(pathSegments);
   if (!filePath) {
     return new NextResponse(null, { status: 404 });
@@ -429,12 +428,13 @@ export async function GET(
   { params }: { params: Promise<{ path: string[] }> }
 ) {
   try {
-    const auth = await requireSession();
-    if (auth instanceof NextResponse) {
-      return auth;
+    const { path: pathSegments } = await params;
+    // Members, or a watch party guest whose room is playing this show.
+    const denied = await requireMediaAccess(pathSegments);
+    if (denied) {
+      return denied;
     }
 
-    const { path: pathSegments } = await params;
     const mediaPath = resolveMediaPath(pathSegments);
     if (!mediaPath) {
       return NextResponse.json({ error: 'File not found' }, { status: 404 });

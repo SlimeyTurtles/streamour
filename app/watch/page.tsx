@@ -2,9 +2,12 @@
 
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Suspense, useRef, useEffect, useState } from 'react';
-import Hls from 'hls.js';
 import { fetchProgress, fetchSettings, saveProgress as saveProgressRemote, saveSettings } from '@/lib/me-client';
-import { toShowId } from '@/lib/episode-key';
+import { episodeKeyFromVideoPath, toShowId } from '@/lib/episode-key';
+import { attachVideoSource, type VideoSource } from '@/lib/hls-client';
+import { SUBTITLES_OFF, validAudio, validSubtitle } from '@/lib/tracks';
+import { useEpisodeTracks } from '@/lib/use-episode-tracks';
+import TrackMenu from '@/components/TrackMenu';
 
 // TypeScript interfaces for show data
 interface Episode {
@@ -42,7 +45,7 @@ function WatchPageContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const videoRef = useRef<HTMLVideoElement>(null);
-  const hlsRef = useRef<Hls | null>(null);
+  const sourceRef = useRef<VideoSource | null>(null);
   const originalCueTimes = useRef<Map<VTTCue, { start: number; end: number }>>(new Map());
   const [captionsEnabled, setCaptionsEnabled] = useState(false);
   const [showData, setShowData] = useState<Show | null>(null);
@@ -69,16 +72,72 @@ function WatchPageContent() {
 
   const videoUrl = searchParams.get('video');
   const subtitlesUrlParam = searchParams.get('subtitles');
-  // Auto-request subtitles from MKV if no explicit subtitle URL provided
-  const subtitlesUrl = subtitlesUrlParam || (videoUrl?.includes('.mkv') ? `${videoUrl}?subtitle=auto` : null);
   const title = searchParams.get('title') || 'Unknown';
 
-  // Convert video URL to HLS URL for MKV files
-  const getHlsUrl = (url: string): string | null => {
-    if (!url.includes('.mkv')) return null;
-    // Convert /api/media/Show/Season/file.mkv to /api/hls/Show/Season/file.mkv/playlist.m3u8
-    const hlsPath = url.replace('/api/media/', '/api/hls/') + '/playlist.m3u8';
-    return hlsPath;
+  // Audio tracks and subtitles of this episode, and which ones to use: what
+  // was picked in this session, else the language remembered in the account,
+  // else the defaults (first audio track; subtitle file, then English).
+  const { tracks, loaded: tracksLoaded } = useEpisodeTracks(videoUrl);
+  const [audioChoice, setAudioChoice] = useState<number | null>(null);
+  const [subtitleChoice, setSubtitleChoice] = useState<string | null>(null);
+  const [preferredLanguages, setPreferredLanguages] = useState<{ audio?: string; subtitle?: string }>({});
+  const [startingParty, setStartingParty] = useState(false);
+
+  const audioTrack = validAudio(
+    tracks.audio,
+    audioChoice ?? tracks.audio.find(t => t.language === preferredLanguages.audio)?.id
+  );
+  const subtitleId = validSubtitle(
+    tracks.subtitles,
+    subtitleChoice ??
+      (preferredLanguages.subtitle === SUBTITLES_OFF
+        ? SUBTITLES_OFF
+        : tracks.subtitles.find(t => t.language === preferredLanguages.subtitle)?.id)
+  );
+  // Until the track list is in, load no subtitles (so they don't load twice).
+  // If the list comes back empty, fall back to what the link asked for, or to
+  // the server's own pick for MKV files.
+  const subtitlesUrl = !tracksLoaded
+    ? null
+    : tracks.subtitles.length > 0
+      ? subtitleId === SUBTITLES_OFF
+        ? null
+        : tracks.subtitles.find(t => t.id === subtitleId)?.url ?? null
+      : subtitlesUrlParam || (videoUrl?.includes('.mkv') ? `${videoUrl}?subtitle=auto` : null);
+
+  const chooseAudio = (id: number) => {
+    setAudioChoice(id);
+    const language = tracks.audio.find(t => t.id === id)?.language;
+    if (language) saveSettings({ audioLanguage: language });
+  };
+
+  const chooseSubtitle = (id: string) => {
+    setSubtitleChoice(id);
+    const language = id === SUBTITLES_OFF ? SUBTITLES_OFF : tracks.subtitles.find(t => t.id === id)?.language;
+    if (language) saveSettings({ subtitleLanguage: language });
+  };
+
+  // Start a watch party on this episode and go to its room.
+  const startParty = async () => {
+    const episodeKey = videoUrl ? episodeKeyFromVideoPath(videoUrl) : null;
+    if (!episodeKey || startingParty) return;
+    setStartingParty(true);
+    try {
+      const response = await fetch('/api/party', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ episodeKey }),
+      });
+      const data = await response.json();
+      if (response.ok && data.id) {
+        router.push(`/party/${data.id}`);
+        return;
+      }
+      setVideoError(data.error || 'Could not start a watch party');
+    } catch {
+      setVideoError('Could not start a watch party');
+    }
+    setStartingParty(false);
   };
 
   // Get progress URL for transcoding status
@@ -132,110 +191,63 @@ function WatchPageContent() {
     setTranscodeProgress(null);
   };
 
-  // Setup HLS playback for MKV files
+  // Load the episode: MKV through HLS (lib/hls-client.ts), other files directly.
+  const audioTrackRef = useRef(audioTrack);
+  useEffect(() => {
+    audioTrackRef.current = audioTrack;
+  });
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !videoUrl) return;
 
-    // Always cleanup first when video URL changes
-    if (hlsRef.current) {
-      console.log('Cleaning up previous HLS instance');
-      hlsRef.current.destroy();
-      hlsRef.current = null;
-    }
-
-    // Stop any existing progress polling
     stopProgressPolling();
-
-    // Clear video source to ensure clean state
-    video.removeAttribute('src');
-    video.load();
     setVideoError(null);
 
-    const hlsUrl = getHlsUrl(videoUrl);
-
-    // If not an MKV file, use direct playback
-    if (!hlsUrl) {
-      video.src = videoUrl;
-      return;
-    }
-
-    // Start progress polling for MKV files
-    setHlsLoading(true);
-    startProgressPolling(videoUrl);
-
-    // Check if browser supports HLS natively (Safari)
-    if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      console.log('Using native HLS support');
-      video.src = hlsUrl;
-      video.addEventListener('loadedmetadata', () => {
-        setHlsLoading(false);
-        stopProgressPolling();
-      }, { once: true });
-      video.addEventListener('error', () => {
-        setHlsLoading(false);
-        stopProgressPolling();
-      }, { once: true });
-      return;
-    }
-
-    // Use hls.js for other browsers
-    if (Hls.isSupported()) {
-      console.log('Using hls.js for HLS playback:', hlsUrl);
-
-      const hls = new Hls({
-        enableWorker: true,
-        lowLatencyMode: false,
-        backBufferLength: 90,
-        maxBufferLength: 30,
-        maxMaxBufferLength: 60,
-      });
-
-      hlsRef.current = hls;
-
-      hls.loadSource(hlsUrl);
-      hls.attachMedia(video);
-
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        console.log('HLS manifest parsed, ready to play');
+    const source = attachVideoSource(video, videoUrl, audioTrackRef.current, {
+      onReady: () => {
         setHlsLoading(false);
         stopProgressPolling();
         setVideoError(null);
-      });
-
-      hls.on(Hls.Events.ERROR, (event, data) => {
-        console.error('HLS error:', data);
-        if (data.fatal) {
-          switch (data.type) {
-            case Hls.ErrorTypes.NETWORK_ERROR:
-              console.log('Network error, trying to recover...');
-              hls.startLoad();
-              break;
-            case Hls.ErrorTypes.MEDIA_ERROR:
-              console.log('Media error, trying to recover...');
-              hls.recoverMediaError();
-              break;
-            default:
-              setHlsLoading(false);
-              stopProgressPolling();
-              setVideoError(`HLS Error: ${data.details}`);
-              hls.destroy();
-              hlsRef.current = null;
-              break;
-          }
-        }
-      });
-
-      return () => {
-        console.log('Cleanup: destroying HLS instance');
+      },
+      onError: message => {
+        setHlsLoading(false);
         stopProgressPolling();
-        hls.destroy();
-        hlsRef.current = null;
-      };
-    } else {
-      setVideoError('Your browser does not support HLS video playback');
+        setVideoError(message);
+      },
+    });
+    sourceRef.current = source;
+
+    // MKV files may need converting the first time: show how far along it is.
+    if (source.isHls) {
+      setHlsLoading(true);
+      startProgressPolling(videoUrl);
     }
+
+    return () => {
+      stopProgressPolling();
+      source.destroy();
+      sourceRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the polling helpers are stable in effect
   }, [videoUrl]);
+
+  // Switch audio track (sub or dub) without reloading the episode.
+  useEffect(() => {
+    sourceRef.current?.setAudioTrack(audioTrack);
+  }, [audioTrack]);
+
+  // Show the chosen subtitles as soon as their <track> is in the page.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !subtitlesUrl) return;
+    const timer = setTimeout(() => {
+      if (video.textTracks.length > 0) {
+        video.textTracks[0].mode = 'showing';
+        setCaptionsEnabled(true);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [subtitlesUrl]);
 
   // Detect mobile device
   useEffect(() => {
@@ -266,6 +278,7 @@ function WatchPageContent() {
       if (typeof settings.subtitleSync === 'number') {
         setSubtitleSync(settings.subtitleSync);
       }
+      setPreferredLanguages({ audio: settings.audioLanguage, subtitle: settings.subtitleLanguage });
       if (typeof settings.volume === 'number') {
         savedVolumeRef.current = settings.volume;
         if (videoRef.current) {
@@ -684,6 +697,14 @@ function WatchPageContent() {
           >
             <span>←</span> {showId ? 'Back to Season' : 'Back to Shows'}
           </button>
+          <button
+            onClick={startParty}
+            disabled={startingParty}
+            className="bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-sm px-3 py-1.5 rounded-lg transition-colors"
+            title="Watch this episode in sync with other people"
+          >
+            {startingParty ? 'Starting…' : 'Watch together'}
+          </button>
         </div>
         <h1 className="text-xl font-semibold">{decodeURIComponent(title)}</h1>
       </header>
@@ -927,6 +948,17 @@ function WatchPageContent() {
                 </div>
               </div>
             )}
+          </div>
+
+          <div className="mt-4 flex justify-center">
+            <TrackMenu
+              idPrefix="watch"
+              tracks={tracks}
+              audio={audioTrack}
+              subtitle={subtitleId}
+              onAudio={chooseAudio}
+              onSubtitle={chooseSubtitle}
+            />
           </div>
 
           <div className="mt-4 text-center text-gray-400">

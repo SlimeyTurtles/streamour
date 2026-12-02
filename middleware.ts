@@ -21,6 +21,22 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Watch party rooms are reachable by link: the room page and its API decide
+  // who gets in (an account, or a guest who knows the room code).
+  if (pathname.startsWith('/party/') || pathname.startsWith('/api/party/')) {
+    return NextResponse.next();
+  }
+
+  // A watch party guest has no session but may load the media of the show
+  // their room is playing; the routes check that (lib/media-access.ts).
+  // Keep the cookie name in sync with GUEST_COOKIE in lib/party.ts.
+  const guestMediaPath = ['/api/media/', '/api/hls/', '/api/tracks/', '/api/avatar/'].some(prefix =>
+    pathname.startsWith(prefix)
+  );
+  if (guestMediaPath && request.cookies.get('party_guest')?.value) {
+    return NextResponse.next();
+  }
+
   // Cheap first gate: no session cookie, no entry. The cookie's value is only
   // verified against the database by lib/auth.ts (getSession/requireSession),
   // which every data-returning route calls; the middleware can't do that.
