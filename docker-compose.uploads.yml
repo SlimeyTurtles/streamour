@@ -1,0 +1,16 @@
+# Lets the Upload page write into the media folder: the same folder as /media,
+# mounted a second time, writable, for lib/uploads.ts only. Everything else
+# keeps reading the read-only /media.
+#
+# Switched on like the downloads file, through COMPOSE_FILE in the server's .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.downloads.yml:docker-compose.uploads.yml
+services:
+  streamour:
+    environment:
+      - UPLOAD_DIR=/media-rw
+    volumes:
+      - ${MEDIA_PATH:?MEDIA_PATH is required}:/media-rw
+    # The group that owns the media folder, so the app can add to folders the
+    # torrent client created.
+    group_add:
+      - "${MEDIA_GID:-1000}"

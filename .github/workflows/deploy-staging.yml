@@ -79,12 +79,14 @@ jobs:
       - name: Build + start staging
         working-directory: ${{ env.DEPLOY_DIR }}
         run: |
-          # Production opts into the Downloads connections with COMPOSE_FILE in
+          # Production opts into downloads and uploads with COMPOSE_FILE in
           # its .env; staging (a copy of that .env) follows, on its own address.
           files="-f docker-compose.yml -f docker-compose.staging.yml"
-          if grep -q '^COMPOSE_FILE=.*docker-compose.downloads.yml' .env; then
-            files="$files -f docker-compose.downloads.yml"
-          fi
+          for extra in docker-compose.downloads.yml docker-compose.uploads.yml; do
+            if grep -q "^COMPOSE_FILE=.*$extra" .env; then
+              files="$files -f $extra"
+            fi
+          done
           echo "COMPOSE_FILES=$files" >> "$GITHUB_ENV"
           DOWNLOADS_LINK_IP=172.31.250.11 docker compose -p "$PROJECT" $files up -d --build
 

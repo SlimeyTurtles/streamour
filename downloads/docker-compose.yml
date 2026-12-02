@@ -58,6 +58,9 @@ services:
       PGID: "1000"
       TZ: America/Los_Angeles
       WEBUI_PORT: "3006"
+      # Group-writable folders, so Streamour's Upload page can add to shows
+      # that were downloaded.
+      UMASK: "002"
     volumes:
       - ./qbittorrent:/config
       - ${MEDIA_PATH:?MEDIA_PATH is required}:/media

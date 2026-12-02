@@ -49,6 +49,7 @@ streamour/
 │   ├── show/[id]/page.tsx        # Show: actions, friends on it, season tabs, episodes (server-rendered)
 │   ├── browse/page.tsx           # Search, categories, sorting (server-rendered; works without script)
 │   ├── list/page.tsx             # My list
+│   ├── upload/page.tsx           # Upload episode files from the browser (needs the `upload` permission)
 │   ├── downloads/page.tsx        # Search and download shows (needs the `download` permission)
 │   ├── watch/page.tsx            # Video player with progress tracking
 │   ├── layout.tsx, globals.css   # Root layout; design tokens
@@ -86,6 +87,7 @@ streamour/
 │   ├── users.ts                  # Roles and disabling: the rules (pure, tested) and setRole()/setDisabled()/setPermission()
 │   ├── downloads.ts, download-rules.ts  # Downloads: search results, starting and following torrents; the rules (pure, tested)
 │   ├── prowlarr.ts, qbittorrent.ts      # Clients for the search service and the torrent client
+│   ├── uploads.ts, upload-rules.ts      # Chunked uploads into a season folder; the rules (pure, tested)
 │   ├── permissions.ts            # The permissions (pure, tested): hasPermission(), who may change whose
 │   ├── rate-limit.ts             # In-memory attempt counters for sign-in/code endpoints (429 + Retry-After)
 │   ├── mail.ts                   # sendMail() over a provider (log | resend)
@@ -225,12 +227,20 @@ The site must stay fast on slow devices and thin connections. Rules that keep it
 
 ## Generated files (cache)
 
-The media folder is read-only in production. Never write next to source files:
+The media folder is read-only in production (`/media`). Never write next to source files:
 generated HLS, thumbnails and resized images (`img/<width>/...`) go under `CACHE_DIR` (`/cache` in Docker, `./.cache` in
 dev), mirrored by media path (`hls/<Show>/<Season>/<file>.mkv/`,
 `thumbnails/<Show>/...`); use the helpers in `lib/cache.ts`. Readers check the cache
 first, then fall back to legacy `<file>.mkv.hls/` folders next to the source. Any route
 that turns URL segments into a media path must use `resolveMediaPath()`.
+
+**The one exception is `lib/uploads.ts`** (the Upload page): it writes through
+`UPLOAD_DIR`, the same folder mounted a second time, writable
+(`docker-compose.uploads.yml`, switched on by `COMPOSE_FILE` in the server's `.env`).
+A file is assembled in `<UPLOAD_DIR>/.uploads/<id>.part` and hard-linked into
+`Show/Season N/` only when complete, so nothing is ever replaced and the library never
+shows half a file. No other code may use `UPLOAD_DIR`. Chunks are at most 8 MB; nginx
+for streamour.net allows 16 MB bodies.
 
 ## Database
 
@@ -274,6 +284,8 @@ kept. Restore with `tools/restore-db.sh`; runbook on the wiki's Home Server page
 | `/api/admin/categories` | GET/PUT | Owner: shows with their categories; replace a show's categories |
 | `/api/downloads/search?q=` | GET | Needs `download`: search the indexers (results carry an id, never a link) |
 | `/api/downloads` | GET/POST, DELETE `/[id]` | Needs `download`: list; start `{ resultId, showName, season }`; cancel or clear |
+| `/api/uploads` | POST | Needs `upload`: open an upload `{ showName, season, fileName, size }` |
+| `/api/uploads/[id]` | GET/PUT/POST/DELETE | Bytes received; next chunk (`?offset=`, raw body); finish; cancel |
 | `/api/hls/[...path]` | GET | `<video>/master.m3u8`, `playlist.m3u8`, `segmentNNN.ts`, `a<N>/...` (audio track N), `progress` |
 | `/api/tracks/[...path]` | GET | Audio tracks and subtitles of an episode |
 | `/api/party` | GET/POST | Your open rooms; start one with `{ episodeKey }` |

@@ -12,6 +12,17 @@ export interface ChangelogEntry {
 // Newest first. The first entry's version is the current site version.
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.3.0',
+    date: '2026-12-02',
+    title: 'Upload episodes',
+    changes: {
+      added: [
+        'An Upload page (in the account menu) for people who may upload shows: pick a show and season, choose video, subtitle and picture files from your computer, and they are added to the library',
+        'Large files are sent in pieces, so a dropped connection continues where it stopped; existing files are never replaced',
+      ],
+    },
+  },
+  {
     version: '2.2.0',
     date: '2026-12-02',
     title: 'Download shows from Streamour',
