@@ -119,7 +119,14 @@ export interface PlayerSettings {
   volume?: number;
   subtitlePosition?: 'top' | 'middle' | 'bottom';
   subtitleSync?: number;
+  /** Language code of the audio track last picked (e.g. "eng" for a dub). */
+  audioLanguage?: string;
+  /** Language code of the subtitles last picked, or "off". */
+  subtitleLanguage?: string;
 }
+
+const LANGUAGE_PATTERN = /^[a-zA-Z-]{2,12}$/;
+const STRING_SETTINGS = new Set(['subtitlePosition', 'audioLanguage', 'subtitleLanguage']);
 
 const SUBTITLE_POSITIONS = ['top', 'middle', 'bottom'] as const;
 
@@ -129,7 +136,13 @@ export function sanitizeSettings(input: unknown): PlayerSettings {
   if (!input || typeof input !== 'object') {
     return out;
   }
-  const { volume, subtitlePosition, subtitleSync } = input as Record<string, unknown>;
+  const { volume, subtitlePosition, subtitleSync, audioLanguage, subtitleLanguage } = input as Record<string, unknown>;
+  if (typeof audioLanguage === 'string' && LANGUAGE_PATTERN.test(audioLanguage)) {
+    out.audioLanguage = audioLanguage;
+  }
+  if (typeof subtitleLanguage === 'string' && LANGUAGE_PATTERN.test(subtitleLanguage)) {
+    out.subtitleLanguage = subtitleLanguage;
+  }
   if (typeof volume === 'number' && volume >= 0 && volume <= 1) {
     out.volume = volume;
   }
@@ -146,7 +159,7 @@ export async function getSettings(userId: string): Promise<PlayerSettings> {
   const rows = await db.setting.findMany({ where: { userId } });
   const raw: Record<string, unknown> = {};
   for (const row of rows) {
-    raw[row.key] = row.key === 'subtitlePosition' ? row.value : Number(row.value);
+    raw[row.key] = STRING_SETTINGS.has(row.key) ? row.value : Number(row.value);
   }
   return sanitizeSettings(raw);
 }

@@ -32,3 +32,17 @@ export function resolveMediaPath(segments: string[]): string | null {
 
   return resolved;
 }
+
+/**
+ * True when `absolutePath` (from resolveMediaPath) lies inside the folder of
+ * the show named `showName`. Used to hold watch party guests to one show:
+ * comparing the first URL segment alone is not enough, because later segments
+ * can climb back out with `..`.
+ */
+export function isPathInShow(absolutePath: string, showName: string): boolean {
+  if (!showName || showName === '.' || showName === '..' || /[/\\\0]/.test(showName)) {
+    return false;
+  }
+  const showDir = path.join(getMediaDir(), showName);
+  return absolutePath.startsWith(showDir + path.sep);
+}

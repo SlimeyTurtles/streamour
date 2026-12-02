@@ -5,10 +5,75 @@ import path from 'path';
 import { spawn } from 'child_process';
 import { resolveMediaPath } from '@/lib/media-path';
 import { hlsCacheDir, legacyHlsDir } from '@/lib/cache';
-import { requireSession } from '@/lib/auth';
+import { requireMediaAccess } from '@/lib/media-access';
+import { audioLabel, probeStreams } from '@/lib/media-probe';
 
 // The only files this route serves from an HLS directory.
 const HLS_FILE_PATTERN = /^(playlist\.m3u8|segment\d+\.ts)$/;
+// An extra audio track's own HLS rendition lives in a subfolder: a1, a2, ...
+const AUDIO_DIR_PATTERN = /^a(\d{1,2})$/;
+
+function quoteAttribute(value: string): string {
+  return value.replace(/["\r\n]/g, ' ').trim();
+}
+
+/**
+ * The master playlist: the video (with the file's first audio track muxed in,
+ * as it always was) plus one alternative audio rendition per further audio
+ * track, so the player can switch between, say, the original and a dub.
+ */
+async function buildMasterPlaylist(videoPath: string): Promise<string> {
+  const { audio } = await probeStreams(videoPath);
+  const lines = ['#EXTM3U', '#EXT-X-VERSION:4'];
+  if (audio.length > 1) {
+    const used = new Set<string>();
+    audio.forEach((stream, position) => {
+      let name = quoteAttribute(audioLabel(stream, position)) || `Track ${position + 1}`;
+      if (used.has(name)) name = `${name} (${position + 1})`;
+      used.add(name);
+      const language = /^[a-zA-Z-]{2,8}$/.test(stream.language) ? `,LANGUAGE="${stream.language}"` : '';
+      const first = position === 0;
+      lines.push(
+        `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="${name}"${language},DEFAULT=${first ? 'YES' : 'NO'},AUTOSELECT=${first ? 'YES' : 'NO'}` +
+          (first ? '' : `,URI="a${position}/playlist.m3u8"`)
+      );
+    });
+    lines.push('#EXT-X-STREAM-INF:BANDWIDTH=5000000,AUDIO="audio"');
+  } else {
+    lines.push('#EXT-X-STREAM-INF:BANDWIDTH=5000000');
+  }
+  lines.push('playlist.m3u8', '');
+  return lines.join('\n');
+}
+
+// Generate the audio-only HLS rendition of one audio track (fast: no video).
+async function generateAudioHls(videoPath: string, audioPosition: number, outputDir: string): Promise<void> {
+  await fs.mkdir(outputDir, { recursive: true });
+  const ffmpegArgs = [
+    '-hide_banner',
+    '-loglevel', 'error',
+    '-i', videoPath,
+    '-map', `0:a:${audioPosition}`,
+    '-vn',
+    '-c:a', 'aac',
+    '-ac', '2',
+    '-b:a', '192k',
+    '-ar', '48000',
+    '-f', 'hls',
+    '-hls_time', '6',
+    '-hls_list_size', '0',
+    '-hls_segment_type', 'mpegts',
+    '-hls_segment_filename', path.join(outputDir, 'segment%03d.ts'),
+    path.join(outputDir, 'playlist.m3u8'),
+  ];
+  return new Promise((resolve, reject) => {
+    console.log(`Generating HLS audio track ${audioPosition} for: ${videoPath}`);
+    const ffmpeg = spawn('ffmpeg', ffmpegArgs);
+    ffmpeg.stderr.on('data', data => console.error(`ffmpeg HLS audio: ${data}`));
+    ffmpeg.on('close', code => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited with code ${code}`))));
+    ffmpeg.on('error', reject);
+  });
+}
 
 
 // Get video codec using ffprobe
@@ -239,15 +304,16 @@ export async function GET(
   { params }: { params: Promise<{ path: string[] }> }
 ) {
   try {
-    const auth = await requireSession();
-    if (auth instanceof NextResponse) {
-      return auth;
-    }
-
     const { path: pathSegments } = await params;
 
     if (pathSegments.length < 2) {
       return NextResponse.json({ error: 'Invalid path' }, { status: 400 });
+    }
+
+    // Members, or a watch party guest whose room is playing this show.
+    const denied = await requireMediaAccess(pathSegments);
+    if (denied) {
+      return denied;
     }
 
     // Check if this is a progress request
@@ -269,12 +335,16 @@ export async function GET(
       return NextResponse.json(progress);
     }
 
-    // Last segment is the requested file (playlist.m3u8 or segmentXXX.ts)
+    // Last segment is the requested file (master.m3u8, playlist.m3u8 or segmentXXX.ts)
     const requestedFile = pathSegments[pathSegments.length - 1];
+    // An "a<N>" folder before it selects the rendition of audio track N.
+    const audioMatch = pathSegments.length >= 3 ? AUDIO_DIR_PATTERN.exec(pathSegments[pathSegments.length - 2]) : null;
+    const audioPosition = audioMatch ? parseInt(audioMatch[1], 10) : null;
     // Everything else is the video path
-    const videoPathSegments = pathSegments.slice(0, -1);
+    const videoPathSegments = pathSegments.slice(0, audioMatch ? -2 : -1);
     const videoPath = resolveMediaPath(videoPathSegments);
-    if (!videoPath || !HLS_FILE_PATTERN.test(requestedFile)) {
+    const isMaster = requestedFile === 'master.m3u8' && audioPosition === null;
+    if (!videoPath || !(isMaster || HLS_FILE_PATTERN.test(requestedFile))) {
       return NextResponse.json({ error: 'Video not found' }, { status: 404 });
     }
 
@@ -288,22 +358,44 @@ export async function GET(
       return NextResponse.json({ error: 'Video not found' }, { status: 404 });
     }
 
-    // HLS directory for this video (cache volume, or a complete legacy copy)
-    const hlsDir = await getHlsDir(videoPath);
+    if (isMaster) {
+      return new NextResponse(await buildMasterPlaylist(videoPath), {
+        status: 200,
+        headers: { 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-cache' },
+      });
+    }
+
+    if (audioPosition !== null) {
+      // Track 0 is muxed into the main stream; only real further tracks exist.
+      const { audio } = await probeStreams(videoPath);
+      if (audioPosition < 1 || audioPosition >= audio.length) {
+        return NextResponse.json({ error: 'Audio track not found' }, { status: 404 });
+      }
+    }
+
+    // HLS directory for this video (cache volume, or a complete legacy copy).
+    // Audio renditions always live in the cache volume, under the video's folder.
+    const hlsDir =
+      audioPosition === null
+        ? await getHlsDir(videoPath)
+        : path.join(hlsCacheDir(videoPath), `a${audioPosition}`);
+    const generationKey = audioPosition === null ? videoPath : `${videoPath}#a${audioPosition}`;
 
     // Check if HLS needs to be generated
     const ready = await isHlsReady(hlsDir, videoPath);
 
     if (!ready) {
       // Check if generation is already in progress
-      let generationPromise = hlsGenerationInProgress.get(videoPath);
+      let generationPromise = hlsGenerationInProgress.get(generationKey);
 
       if (!generationPromise) {
         // Start generation
-        generationPromise = generateHls(videoPath, hlsDir).finally(() => {
-          hlsGenerationInProgress.delete(videoPath);
+        generationPromise = (
+          audioPosition === null ? generateHls(videoPath, hlsDir) : generateAudioHls(videoPath, audioPosition, hlsDir)
+        ).finally(() => {
+          hlsGenerationInProgress.delete(generationKey);
         });
-        hlsGenerationInProgress.set(videoPath, generationPromise);
+        hlsGenerationInProgress.set(generationKey, generationPromise);
         // Segment requests don't await the promise; without a handler a failed
         // run (unwritable cache, ffmpeg error) is an unhandled rejection.
         generationPromise.catch((err) => {

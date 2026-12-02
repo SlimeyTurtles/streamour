@@ -72,11 +72,11 @@ function InvitesCard() {
     setCreated(null);
     setCopied(false);
     try {
-      const data = await api<NewInvite>('/api/admin/invites', {
+      const data = await api<Omit<NewInvite, 'link'> & { path: string }>('/api/admin/invites', {
         method: 'POST',
         body: { email: email || undefined, expiresInDays: days, maxUses, sendEmail },
       });
-      setCreated(data);
+      setCreated({ ...data, link: `${window.location.origin}${data.path}` });
       setEmail('');
       await load();
     } catch (err) {

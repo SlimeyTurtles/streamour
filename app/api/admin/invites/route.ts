@@ -26,7 +26,7 @@ export async function GET() {
 }
 
 // POST { email?, expiresInDays?, maxUses?, sendEmail? }: create an invite.
-// The link is in the response and nowhere else: only its hash is stored.
+// The link's path is in the response and nowhere else: only its hash is stored.
 export async function POST(request: NextRequest) {
   const auth = await requireOwner();
   if (auth instanceof NextResponse) return auth;
@@ -41,9 +41,10 @@ export async function POST(request: NextRequest) {
       expiresInDays: typeof body.expiresInDays === 'number' ? body.expiresInDays : undefined,
       maxUses: typeof body.maxUses === 'number' ? body.maxUses : undefined,
     });
-    // The link the owner copies points at the site they are using right now;
-    // the one in the email uses APP_URL, the public address.
-    const link = new URL(`/invite/${token}`, request.nextUrl.origin).toString();
+    // Only the path: the page adds the address the owner is using right now
+    // (behind the proxy the server doesn't reliably know it). The link in the
+    // email uses APP_URL, the public address.
+    const path = `/invite/${token}`;
 
     let emailed = false;
     let emailError: string | null = null;
@@ -67,7 +68,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({ id: invite.id, link, expiresAt: invite.expiresAt, emailed, emailError });
+    return NextResponse.json({ id: invite.id, path, expiresAt: invite.expiresAt, emailed, emailError });
   } catch (error) {
     if (error instanceof InviteError) {
       return jsonError(error.message, 400, error.field ? { field: error.field } : {});

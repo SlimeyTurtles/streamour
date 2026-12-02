@@ -31,6 +31,9 @@ streamour/
 │   │   ├── health/route.ts       # GET: public liveness + DB check (deploy smoke tests)
 │   │   ├── me/                   # Signed-in user: profile, password, avatar, sessions, watch state (progress, recently-played, settings)
 │   │   ├── media/[...path]/route.ts  # Serves media files with range requests
+│   │   ├── hls/[...path]/route.ts    # HLS for MKV: master.m3u8, playlist + segments, a<N>/ audio renditions, progress
+│   │   ├── tracks/[...path]/route.ts # Audio tracks and subtitles an episode offers
+│   │   ├── party/                # Watch parties: create/list, and per room: state, join, events (SSE), playback, chat, episode, members
 │   │   ├── shows/route.ts        # GET: scans media folder, returns show list
 │   │   └── test-video/route.ts   # Test endpoint
 │   ├── login/page.tsx            # Sign in (username or email + password; household password while it lasts)
@@ -39,6 +42,8 @@ streamour/
 │   ├── admin/page.tsx            # Owners: invites and members
 │   ├── friends/page.tsx          # Friends, requests, find people
 │   ├── u/[username]/page.tsx     # A member's profile: ratings and comments
+│   ├── party/page.tsx            # Your open watch parties
+│   ├── party/[id]/page.tsx       # A watch party room (also the guest join screen; public route)
 │   ├── show/[id]/page.tsx        # Show detail with season/episode selection
 │   ├── watch/page.tsx            # Video player with progress tracking
 │   ├── layout.tsx                # Root layout
@@ -53,6 +58,13 @@ streamour/
 │   ├── targets.ts                # Target key = media path of a show, season or episode (what ratings/comments attach to)
 │   ├── friends.ts                # Friend requests and friend lists
 │   ├── social.ts                 # Ratings and comments: summaries for a show, comment lists
+│   ├── library.ts                # scanLibrary(): shows/seasons/episodes from the media folder
+│   ├── tracks.ts, media-probe.ts # Audio/subtitle track types and defaults (pure); ffprobe of a file's streams
+│   ├── hls-client.ts             # Browser: attachVideoSource() puts an episode into a <video> (hls.js or native), switches audio
+│   ├── party-rules.ts            # Watch party rules (pure, tested): the room clock, who may manage, input limits
+│   ├── party.ts                  # Watch party rooms, members, guests, chat, snapshots
+│   ├── party-hub.ts              # In-memory live connections per room (SSE fan-out, presence)
+│   ├── media-access.ts           # requireMediaAccess(): members, or a party guest inside their room's show
 │   ├── api-client.ts             # Browser: api() JSON fetch helper for pages
 │   ├── auth.ts                   # Sessions: getSession(), requireSession(), createSession(), ensureOwner()
 │   ├── db.ts                     # Prisma client singleton (`import { db } from '@/lib/db'`)
@@ -88,6 +100,8 @@ streamour/
 - **Authentication**: Per-user sessions (opaque token in an HttpOnly cookie, hash in the DB, 30 days sliding). People sign in with a username or email and their own password; the shared `AUTH_PASSWORD` still signs in as the owner account while `LEGACY_PASSWORD_LOGIN` is on
 - **Accounts by invitation**: nobody can register on their own. An owner creates an invite at `/admin` (link, optionally emailed and bound to that address); the invitee opens `/invite/<token>` and picks a username, email and password
 - **Social**: friends (request/accept by username), ratings out of 10 and comments on shows, seasons and episodes, profile pages. Every member sees every rating and comment; friends' ratings are shown by name
+- **Watch parties**: a member opens a room on an episode (`/party/<id>`); everyone's player follows one shared clock, so play, pause and seek by anyone apply to all. Chat, people list, room admins, episode picker. People without an account join as guests with the room's 4-digit code
+- **Audio and subtitle tracks**: MKV episodes offer every audio track (sub/dub) and every text subtitle track; in a party the host can fix them for everyone
 - **Media Scanning**: Auto-discovers shows/seasons/episodes from folder structure
 - **Video Streaming**: MKV files transcoded/remuxed to MP4 on-the-fly via ffmpeg (HEVC/H.265 auto-transcoded to H.264 for browser compatibility)
 - **Subtitles**: Embedded MKV subtitles extracted on-the-fly (prefers English), falls back to external SRT files, with position (top/middle/bottom) and sync controls
@@ -141,6 +155,18 @@ Other people only ever see a user through `toPublicUser()` (`lib/profile.ts`): n
 return a `User` row, or an email address, from a route someone else can call. Passwords
 are hashed with scrypt (`lib/password.ts`). Profile pictures are stored in Postgres
 (`avatars`), resized by the browser before upload, and type-checked by their bytes.
+
+Watch parties (`lib/party.ts`, rules in `lib/party-rules.ts`): room state is in
+Postgres (`parties`, `party_members`, `party_messages`); `lib/party-hub.ts` holds only
+the live SSE connections, in memory. The room clock is `(paused, position_s, state_at)`
+and browsers compute the current position from it. `/party/*` and `/api/party/*` are
+public in `middleware.ts`; **every party route must start with `requirePartyMember()`
+or `requirePartyManager()`** (`lib/party-route.ts`), except the join screen's GET and
+`join`. Guests are identified by the `party_guest` cookie and have no session.
+
+**Any route that serves media or facts about a media file calls
+`requireMediaAccess(segments)`** (`lib/media-access.ts`) instead of `requireSession()`:
+it lets members through, and guests only inside the show their room is playing.
 
 Ratings and comments attach to a **target key** (`lib/targets.ts`): the media-relative
 path of a show (`Show`), season (`Show/Season 1`) or episode (the episode key). Writes
@@ -197,9 +223,18 @@ kept. Restore with `tools/restore-db.sh`; runbook on the wiki's Home Server page
 | `/api/me/import-legacy` | POST | One-time import of a browser's old `localStorage` data |
 | `/api/health` | GET | Public; 200 when the app is up and can reach the database |
 | `/api/media/[...path]` | GET/HEAD | Serve media files (range support) |
+| `/api/hls/[...path]` | GET | `<video>/master.m3u8`, `playlist.m3u8`, `segmentNNN.ts`, `a<N>/...` (audio track N), `progress` |
+| `/api/tracks/[...path]` | GET | Audio tracks and subtitles of an episode |
+| `/api/party` | GET/POST | Your open rooms; start one with `{ episodeKey }` |
+| `/api/party/[id]` | GET/PATCH/DELETE | Room state (or the join screen's info); settings (host/admin); end (host) or leave |
+| `/api/party/[id]/join` | POST | Join: nothing for an account, `{ name, code }` for a guest |
+| `/api/party/[id]/events` | GET | Server-Sent Events: `state`, `chat`, `ping`, `removed`, `closed` |
+| `/api/party/[id]/playback`, `/chat`, `/episode`, `/members/[memberId]` | | Play/pause/seek for all; chat; change episode; promote, demote, remove |
 
 ## Video Player Features
 
+- Audio track and subtitle pickers (MKV); the language picked is remembered in the account
+- "Watch together" starts a watch party on the episode
 - Keyboard shortcuts: Space (play/pause), F (fullscreen), M (mute), C (captions), arrows (seek/volume), comma/period (subtitle sync)
 - Subtitle settings: position (top/middle/bottom), sync offset (+/- seconds)
 - Volume persistence across sessions
@@ -243,7 +278,7 @@ npm run db:deploy                # Apply pending migrations
 
 ## Supported Formats
 
-- **Video**: MKV (transcoded/remuxed to fragmented MP4 on-the-fly)
+- **Video**: MKV (remuxed/transcoded to HLS in the cache on first play, then served from there; the first audio track is in the main stream, further ones are separate audio-only renditions). MP4 plays directly, with its default audio
   - H.264/AVC: Remuxed (fast, no quality loss)
   - H.265/HEVC, VP9, AV1: Transcoded to H.264 (slower, enables browser playback)
 - **Subtitles**:

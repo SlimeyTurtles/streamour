@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server';
-import { requireSession } from '@/lib/auth';
+import { getSession } from '@/lib/auth';
+import { isActiveGuest } from '@/lib/party';
 import { db } from '@/lib/db';
 
 // GET: a user's profile picture. The URL carries a version (?v=), so the
 // response can be cached for a long time.
 export async function GET(_request: Request, { params }: { params: Promise<{ userId: string }> }) {
-  const auth = await requireSession();
-  if (auth instanceof NextResponse) return auth;
+  // Members, and watch party guests (they see people's pictures in the room).
+  if (!(await getSession()) && !(await isActiveGuest())) {
+    return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
+  }
 
   const { userId } = await params;
   const avatar = await db.avatar.findUnique({ where: { userId } });

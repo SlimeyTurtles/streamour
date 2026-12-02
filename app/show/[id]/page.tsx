@@ -12,9 +12,11 @@ import UserMenu from '@/components/UserMenu';
 import SocialChip from '@/components/SocialChip';
 import DiscussionPanel from '@/components/DiscussionPanel';
 
-function EpisodeCard({ episode, onClick, social }: {
+function EpisodeCard({ episode, onClick, social, onParty }: {
   episode: Episode;
   onClick: () => void;
+  /** Start a watch party on this episode. */
+  onParty?: () => void;
   /** The ratings-and-comments chip for this episode. */
   social?: React.ReactNode;
 }) {
@@ -51,6 +53,19 @@ function EpisodeCard({ episode, onClick, social }: {
         </h3>
         <div className="flex flex-wrap items-center gap-2 mt-2">
           {social}
+          {onParty && (
+            <button
+              type="button"
+              onClick={event => {
+                event.stopPropagation();
+                onParty();
+              }}
+              title="Watch this episode in sync with other people"
+              className="text-xs bg-gray-800/70 hover:bg-gray-700 border border-gray-700/60 rounded-full px-2.5 py-1 text-gray-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+            >
+              Party
+            </button>
+          )}
           {episode.subtitles && (
             <span className="text-xs bg-gray-700/50 px-2 py-0.5 rounded-full text-gray-400">
               CC
@@ -124,6 +139,24 @@ export default function ShowDetailPage() {
         setLoading(false);
       });
   }, [showId]);
+
+  const startParty = async (episodeKey: string) => {
+    try {
+      const response = await fetch('/api/party', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ episodeKey }),
+      });
+      const data = await response.json();
+      if (response.ok && data.id) {
+        router.push(`/party/${data.id}`);
+      } else {
+        window.alert(data.error || 'Could not start a watch party');
+      }
+    } catch {
+      window.alert('Could not start a watch party');
+    }
+  };
 
   const formatTime = (seconds: number): string => {
     const mins = Math.floor(seconds / 60);
@@ -378,6 +411,7 @@ export default function ShowDetailPage() {
               <EpisodeCard
                 key={index}
                 episode={episode}
+                onParty={episodeKey ? () => startParty(episodeKey) : undefined}
                 social={
                   episodeKey && (
                     <SocialChip

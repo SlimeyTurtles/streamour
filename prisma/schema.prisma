@@ -45,6 +45,8 @@ model User {
   friendRequestsReceived Friendship[] @relation("friend_addressee")
   ratings        Rating[]
   comments       Comment[]
+  partiesHosted  Party[]
+  partyMembers   PartyMember[]
 
   @@map("users")
 }
@@ -200,4 +202,77 @@ model Comment {
   @@index([targetKey, createdAt])
   @@index([userId, createdAt])
   @@map("comments")
+}
+
+// A watch party: a room where everyone watches the same episode in sync.
+// The id is a random slug and is the link people share.
+model Party {
+  id            String    @id
+  hostId        String    @map("host_id")
+  // 4 digits. People without an account need it to join as a guest.
+  code          String
+  episodeKey    String    @map("episode_key")
+  // Shared playback clock: at `state_at` the room was at `position_s`; a room
+  // that is not paused has been advancing in real time since then.
+  paused        Boolean   @default(true)
+  positionS     Float     @default(0) @map("position_s")
+  stateAt       DateTime  @default(now()) @map("state_at")
+  // When on, everyone gets the audio track and subtitles below; when off,
+  // each person picks their own.
+  lockTracks    Boolean   @default(false) @map("lock_tracks")
+  audioTrack    Int       @default(0) @map("audio_track")
+  subtitleTrack String    @default("auto") @map("subtitle_track")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  lastActiveAt  DateTime  @default(now()) @map("last_active_at")
+  closedAt      DateTime? @map("closed_at")
+
+  host     User           @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  members  PartyMember[]
+  messages PartyMessage[]
+
+  @@index([hostId])
+  @@map("parties")
+}
+
+enum PartyRole {
+  HOST
+  ADMIN
+  MEMBER
+}
+
+// Someone in a room: an account (user_id) or an anonymous guest (guest_name
+// plus the hash of the token in their cookie).
+model PartyMember {
+  id             String    @id @default(cuid())
+  partyId        String    @map("party_id")
+  userId         String?   @map("user_id")
+  guestName      String?   @map("guest_name")
+  guestTokenHash String?   @unique @map("guest_token_hash")
+  role           PartyRole @default(MEMBER)
+  joinedAt       DateTime  @default(now()) @map("joined_at")
+  // Set when a host or admin removes them; they can't come back.
+  removedAt      DateTime? @map("removed_at")
+
+  party    Party          @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  user     User?          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages PartyMessage[]
+
+  @@unique([partyId, userId])
+  @@index([partyId])
+  @@map("party_members")
+}
+
+// Room chat. A null member is a system line ("Alice joined").
+model PartyMessage {
+  id        String   @id @default(cuid())
+  partyId   String   @map("party_id")
+  memberId  String?  @map("member_id")
+  body      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  party  Party        @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  member PartyMember? @relation(fields: [memberId], references: [id], onDelete: SetNull)
+
+  @@index([partyId, createdAt])
+  @@map("party_messages")
 }
