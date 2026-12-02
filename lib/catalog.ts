@@ -151,11 +151,11 @@ export async function buildHome(viewerId: string): Promise<HomeData> {
     'Popular with friends',
     cards.filter(card => card.friends.length > 0).sort((a, b) => b.friends.length - a.friends.length || b.viewers - a.viewers)
   );
-  add(
-    'popular',
-    'Popular on Streamour',
-    cards.filter(card => card.viewers > 0).sort((a, b) => b.viewers - a.viewers || a.name.localeCompare(b.name))
-  );
+  // A ranking of one show is not a ranking.
+  const popular = cards.filter(card => card.viewers > 0);
+  if (popular.length >= 2) {
+    add('popular', 'Popular on Streamour', popular.sort((a, b) => b.viewers - a.viewers || a.name.localeCompare(b.name)));
+  }
   // These two only say something once there is enough to rank or to be new among.
   const rated = cards.filter(card => card.rating);
   if (rated.length >= 3) {

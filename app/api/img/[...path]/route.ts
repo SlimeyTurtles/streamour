@@ -40,7 +40,7 @@ function resize(source: string, target: string, width: number): Promise<void> {
         // Never enlarge; keep the aspect ratio; even height for the encoder.
         '-vf', `scale='min(${width},iw)':-2`,
         '-frames:v', '1',
-        '-q:v', '5',
+        '-q:v', '7',
         temporary,
       ]);
       ffmpeg.on('close', code => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited with code ${code}`))));
