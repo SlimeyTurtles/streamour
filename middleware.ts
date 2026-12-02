@@ -10,8 +10,14 @@ export function middleware(request: NextRequest) {
     console.log(`[${timestamp}] ${request.method} ${pathname}`);
   }
 
-  // Allow access to login page, auth API and the health check
-  if (pathname === '/login' || pathname === '/api/health' || pathname.startsWith('/api/auth')) {
+  // Allow access to login page, auth API, invite links and the health check.
+  // Invite pages are public by nature: the token in the URL is the credential.
+  if (
+    pathname === '/login' ||
+    pathname === '/api/health' ||
+    pathname.startsWith('/api/auth') ||
+    pathname.startsWith('/invite/')
+  ) {
     return NextResponse.next();
   }
 

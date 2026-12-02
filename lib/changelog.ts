@@ -12,6 +12,22 @@ export interface ChangelogEntry {
 // Newest first. The first entry's version is the current site version.
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.5.0',
+    date: '2026-12-02',
+    title: 'Accounts by invitation',
+    changes: {
+      added: [
+        'Everyone gets their own account: open an invite link, pick a username, email and password, and you are in',
+        'Sign in with your username or email and your own password',
+        'Settings page: change your display name, username, email and password, upload a profile picture, and see or sign out the devices using your account',
+        'Owners get an Admin page to create and revoke invite links (optionally emailed) and to manage members',
+      ],
+      changed: [
+        'The Logout button moved into the new account menu in the top right corner',
+      ],
+    },
+  },
+  {
     version: '1.4.0',
     date: '2026-11-18',
     title: 'Your place follows you',

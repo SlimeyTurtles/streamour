@@ -19,8 +19,13 @@ enum Role {
 model User {
   id              String    @id @default(cuid())
   email           String    @unique
+  // Lower-case handle people sign in with and are found by. Null only for
+  // accounts created before usernames existed (the bootstrap owner).
+  username        String?   @unique
   emailVerifiedAt DateTime? @map("email_verified_at")
   displayName     String    @map("display_name")
+  // Version tag of the uploaded picture in `avatars` (cache-busts its URL);
+  // null means no picture, so the UI draws initials.
   avatar          String?
   // Null for accounts that only sign in through another identity (e.g. Google).
   passwordHash    String?   @map("password_hash")
@@ -34,8 +39,44 @@ model User {
   watchProgress  WatchProgress[]
   recentlyPlayed RecentlyPlayed[]
   settings       Setting[]
+  avatarImage    Avatar?
+  invitesCreated Invite[]
 
   @@map("users")
+}
+
+// Profile pictures live in the database (small, resized by the browser before
+// upload) so they are covered by the nightly backup and need no extra volume.
+model Avatar {
+  userId    String   @id @map("user_id")
+  mime      String
+  data      Bytes
+  updatedAt DateTime @default(now()) @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("avatars")
+}
+
+// An owner-issued invitation to create an account. The link carries a random
+// token; only its SHA-256 is stored.
+model Invite {
+  id          String    @id @default(cuid())
+  tokenHash   String    @unique @map("token_hash")
+  createdById String    @map("created_by")
+  // When set, the account must use this address (and it counts as verified,
+  // because the link was sent there).
+  email       String?
+  role        Role      @default(MEMBER)
+  expiresAt   DateTime  @map("expires_at")
+  maxUses     Int       @default(1) @map("max_uses")
+  useCount    Int       @default(0) @map("use_count")
+  revokedAt   DateTime? @map("revoked_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  createdBy User @relation(fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@map("invites")
 }
 
 model Session {

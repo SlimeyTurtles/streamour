@@ -17,27 +17,68 @@ import {
   retryAfterSeconds,
   tooManyRequests,
 } from '@/lib/rate-limit';
+import { db } from '@/lib/db';
+import { verifyPassword } from '@/lib/password';
 
-// POST { password }: sign in.
-//
-// Legacy household login: for one release the shared AUTH_PASSWORD still works
-// and signs you in as the owner account (see LEGACY_PASSWORD_LOGIN in
-// lib/auth.ts). Per-user email + password sign-in arrives with invites.
+// Signs in with a username (or email) and that account's own password.
+async function signInWithAccount(request: NextRequest, identifier: string, password: string) {
+  const normalized = identifier.trim().toLowerCase().slice(0, 254);
+  const ipKey = `login:ip:${clientIp(request.headers)}`;
+  const accountKey = `login:account:${normalized}`;
+  const retryAfter = Math.max(
+    retryAfterSeconds(ipKey, LOGIN_PER_IP),
+    retryAfterSeconds(accountKey, LOGIN_PER_ACCOUNT)
+  );
+  if (retryAfter > 0) {
+    return tooManyRequests(retryAfter);
+  }
+
+  const user = await db.user.findFirst({
+    where: normalized.includes('@') ? { email: normalized } : { username: normalized },
+  });
+  // Always runs a hash comparison, so an unknown name takes as long as a wrong
+  // password, and both get the same answer.
+  const matches = await verifyPassword(password, user?.passwordHash ?? null);
+  if (!user || !matches || user.disabledAt) {
+    recordAttempt(ipKey, LOGIN_PER_IP);
+    recordAttempt(accountKey, LOGIN_PER_ACCOUNT);
+    return NextResponse.json({ error: 'Wrong username or password' }, { status: 401 });
+  }
+  clearAttempts(ipKey);
+
+  await createSession(user.id);
+  return NextResponse.json({ success: true });
+}
+
+// POST { identifier, password }: sign in to your own account.
+// POST { password }: the legacy household login. For one release the shared
+// AUTH_PASSWORD still works and signs you in as the owner account (see
+// LEGACY_PASSWORD_LOGIN in lib/auth.ts).
 export async function POST(request: NextRequest) {
   let password: unknown;
+  let identifier: unknown;
   try {
-    ({ password } = await request.json());
+    ({ password, identifier } = await request.json());
   } catch {
     return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
   }
-  if (typeof password !== 'string' || password.length === 0) {
+  if (typeof password !== 'string' || password.length === 0 || password.length > 1000) {
     return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
+  }
+
+  if (typeof identifier === 'string' && identifier.trim() !== '') {
+    try {
+      return await signInWithAccount(request, identifier, password);
+    } catch (error) {
+      console.error('Login failed:', error);
+      return NextResponse.json({ error: 'Sign-in failed' }, { status: 500 });
+    }
   }
 
   const sharedPassword = process.env.AUTH_PASSWORD;
   if (!isLegacyPasswordLoginEnabled() || !sharedPassword) {
     return NextResponse.json(
-      { error: 'Password sign-in is not available' },
+      { error: 'Enter your username and password' },
       { status: 403 }
     );
   }
