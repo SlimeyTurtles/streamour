@@ -1,0 +1,58 @@
+# Torrent downloads for Streamour, through Mullvad only.
+#
+# qBittorrent has no network of its own: it lives inside the VPN container, so
+# its only route out is the WireGuard tunnel. If the tunnel is down, it is offline.
+# Nothing else on this server uses the VPN.
+#
+# Lives on the server in ~/streamour-downloads (copy this file there; it is not
+# part of the app deploy).
+# Start:  docker compose --env-file ~/streamour/.env up -d
+# Needs in ~/streamour/.env:
+#   MULLVAD_KEY      WireGuard private key   (PrivateKey in the Mullvad config file)
+#   MULLVAD_ADDRESS  the IPv4 address        (Address in the same file, e.g. 10.64.1.2/32)
+#   MULLVAD_COUNTRY  optional exit country   (USA when unset)
+name: streamour-downloads
+
+services:
+  vpn:
+    image: qmcgaw/gluetun:v3
+    container_name: streamour-downloads-vpn
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      VPN_SERVICE_PROVIDER: mullvad
+      VPN_TYPE: wireguard
+      WIREGUARD_PRIVATE_KEY: ${MULLVAD_KEY:?MULLVAD_KEY is required}
+      WIREGUARD_ADDRESSES: ${MULLVAD_ADDRESS:?MULLVAD_ADDRESS is required (the Address line of the Mullvad config)}
+      SERVER_COUNTRIES: ${MULLVAD_COUNTRY:-USA}
+      TZ: America/Los_Angeles
+    # Some servers take a few tries; do not call the container unhealthy too early.
+    healthcheck:
+      test: ["CMD", "/gluetun-entrypoint", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      start_period: 90s
+      retries: 6
+    ports:
+      - "3006:3006" # qBittorrent web UI, LAN only (no public hostname)
+    restart: unless-stopped
+
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: streamour-downloads-qbittorrent
+    network_mode: "service:vpn"
+    depends_on:
+      vpn:
+        condition: service_healthy
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: America/Los_Angeles
+      WEBUI_PORT: "3006"
+    volumes:
+      - ./qbittorrent:/config
+      - ${MEDIA_PATH:?MEDIA_PATH is required}:/media
+      - /mnt/storage/torrents/incomplete:/incomplete
+    restart: unless-stopped
