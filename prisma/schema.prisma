@@ -41,6 +41,10 @@ model User {
   settings       Setting[]
   avatarImage    Avatar?
   invitesCreated Invite[]
+  friendRequestsSent     Friendship[] @relation("friend_requester")
+  friendRequestsReceived Friendship[] @relation("friend_addressee")
+  ratings        Rating[]
+  comments       Comment[]
 
   @@map("users")
 }
@@ -139,4 +143,61 @@ model Setting {
 
   @@id([userId, key])
   @@map("settings")
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+}
+
+// One row per pair of people, in the direction the request was sent. Declining,
+// cancelling and unfriending all delete the row.
+model Friendship {
+  id          String           @id @default(cuid())
+  requesterId String           @map("requester_id")
+  addresseeId String           @map("addressee_id")
+  status      FriendshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now()) @map("created_at")
+  acceptedAt  DateTime?        @map("accepted_at")
+
+  requester User @relation("friend_requester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee User @relation("friend_addressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+  @@index([addresseeId])
+  @@map("friendships")
+}
+
+// A 1-10 score for a show, a season or an episode. `targetKey` is the
+// media-relative path of the thing rated ("Show", "Show/Season 1" or
+// "Show/Season 1/01 - Name.mkv"); see lib/targets.ts.
+model Rating {
+  userId    String   @map("user_id")
+  targetKey String   @map("target_key")
+  score     Int
+  updatedAt DateTime @default(now()) @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, targetKey])
+  @@index([targetKey])
+  @@map("ratings")
+}
+
+// A comment on a show, a season or an episode (same `targetKey` as ratings).
+// Deleting keeps the row (deleted_at) so moderation leaves a trace.
+model Comment {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  targetKey String    @map("target_key")
+  body      String
+  createdAt DateTime  @default(now()) @map("created_at")
+  editedAt  DateTime? @map("edited_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([targetKey, createdAt])
+  @@index([userId, createdAt])
+  @@map("comments")
 }

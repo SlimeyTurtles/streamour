@@ -3,13 +3,20 @@
 import { useParams, useRouter } from 'next/navigation';
 import { fetchRecentlyPlayed } from '@/lib/me-client';
 import { useEffect, useState } from 'react';
-import type { Show, Season, Episode } from '../../api/shows/route';
+import type { Show, Episode } from '../../api/shows/route';
+import { episodeKeyFromVideoPath } from '@/lib/episode-key';
+import { seasonTargetKey, showTargetKey } from '@/lib/targets';
+import { useShowSocial } from '@/lib/use-show-social';
+import { useMe } from '@/lib/use-me';
+import UserMenu from '@/components/UserMenu';
+import SocialChip from '@/components/SocialChip';
+import DiscussionPanel from '@/components/DiscussionPanel';
 
-function EpisodeCard({ episode, showName, seasonName, onClick }: {
+function EpisodeCard({ episode, onClick, social }: {
   episode: Episode;
-  showName: string;
-  seasonName: string;
   onClick: () => void;
+  /** The ratings-and-comments chip for this episode. */
+  social?: React.ReactNode;
 }) {
   const [imgError, setImgError] = useState(false);
   const thumbnailPath = episode.path.replace(/\.(mkv|mp4)$/i, '.jpg');
@@ -42,11 +49,14 @@ function EpisodeCard({ episode, showName, seasonName, onClick }: {
         <h3 className="font-medium text-sm mb-1 line-clamp-2" title={episode.name}>
           {episode.name}
         </h3>
-        {episode.subtitles && (
-          <span className="text-xs bg-gray-700/50 px-2 py-0.5 rounded-full text-gray-400">
-            CC
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-2 mt-2">
+          {social}
+          {episode.subtitles && (
+            <span className="text-xs bg-gray-700/50 px-2 py-0.5 rounded-full text-gray-400">
+              CC
+            </span>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -75,6 +85,10 @@ export default function ShowDetailPage() {
   const [recentlyPlayedEpisode, setRecentlyPlayedEpisode] = useState<RecentlyPlayed | null>(null);
   const [thumbnailError, setThumbnailError] = useState(false);
   const [startThumbnailError, setStartThumbnailError] = useState(false);
+  const { me } = useMe();
+  const { social, rate, setCommentCount } = useShowSocial(show?.name ?? null);
+  // The show, season or episode whose ratings-and-comments dialog is open.
+  const [discussion, setDiscussion] = useState<{ targetKey: string; title: string; subtitle?: string } | null>(null);
 
   const loadRecentlyPlayedForShow = async (currentShowId: string) => {
     const recentlyPlayed = await fetchRecentlyPlayed();
@@ -172,12 +186,15 @@ export default function ShowDetailPage() {
     <div className="min-h-screen bg-[#0a0a0f] text-white">
       {/* Header */}
       <header className="px-6 py-3 border-b border-gray-800/50">
-        <button
-          onClick={() => router.push('/')}
-          className="text-indigo-400 hover:text-indigo-300 transition-colors mb-3 flex items-center gap-1 text-sm"
-        >
-          <span>←</span> Back
-        </button>
+        <div className="flex items-center justify-between mb-3">
+          <button
+            onClick={() => router.push('/')}
+            className="text-indigo-400 hover:text-indigo-300 transition-colors flex items-center gap-1 text-sm"
+          >
+            <span>←</span> Back
+          </button>
+          <UserMenu me={me} />
+        </div>
         <div className="flex items-center gap-4">
           {show.thumbnail && (
             <img
@@ -188,9 +205,15 @@ export default function ShowDetailPage() {
           )}
           <div>
             <h1 className="text-2xl font-semibold mb-1">{show.name}</h1>
-            <p className="text-sm text-gray-400">
+            <p className="text-sm text-gray-400 mb-2">
               {show.seasons.length} Season{show.seasons.length !== 1 ? 's' : ''}
             </p>
+            <SocialChip
+              label={show.name}
+              rating={social.ratings[showTargetKey(show.name)]}
+              commentCount={social.commentCounts[showTargetKey(show.name)] ?? 0}
+              onOpen={() => setDiscussion({ targetKey: showTargetKey(show.name), title: show.name, subtitle: 'The whole show' })}
+            />
           </div>
         </div>
       </header>
@@ -317,7 +340,7 @@ export default function ShowDetailPage() {
       {/* Season Selector */}
       <div className="px-6 py-4">
         <div className="max-w-7xl mx-auto">
-          <div className="flex items-center gap-3 mb-4">
+          <div className="flex flex-wrap items-center gap-3 mb-4">
             <label htmlFor="season-select" className="text-sm font-medium text-gray-300">
               Season:
             </label>
@@ -333,16 +356,44 @@ export default function ShowDetailPage() {
                 </option>
               ))}
             </select>
+            <SocialChip
+              label={`${show.name}, ${selectedSeason.name}`}
+              rating={social.ratings[seasonTargetKey(show.name, selectedSeason.name)]}
+              commentCount={social.commentCounts[seasonTargetKey(show.name, selectedSeason.name)] ?? 0}
+              onOpen={() =>
+                setDiscussion({
+                  targetKey: seasonTargetKey(show.name, selectedSeason.name),
+                  title: selectedSeason.name,
+                  subtitle: show.name,
+                })
+              }
+            />
           </div>
 
           {/* Episodes Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {selectedSeason.episodes.map((episode, index) => (
+            {selectedSeason.episodes.map((episode, index) => {
+              const episodeKey = episodeKeyFromVideoPath(episode.path);
+              return (
               <EpisodeCard
                 key={index}
                 episode={episode}
-                showName={show.name}
-                seasonName={selectedSeason.name}
+                social={
+                  episodeKey && (
+                    <SocialChip
+                      label={episode.name}
+                      rating={social.ratings[episodeKey]}
+                      commentCount={social.commentCounts[episodeKey] ?? 0}
+                      onOpen={() =>
+                        setDiscussion({
+                          targetKey: episodeKey,
+                          title: episode.name,
+                          subtitle: `${show.name} · ${selectedSeason.name}`,
+                        })
+                      }
+                    />
+                  )
+                }
                 onClick={() => {
                   const params = new URLSearchParams({
                     video: episode.path,
@@ -352,7 +403,8 @@ export default function ShowDetailPage() {
                   router.push(`/watch?${params.toString()}`);
                 }}
               />
-            ))}
+              );
+            })}
           </div>
 
           {selectedSeason.episodes.length === 0 && (
@@ -362,6 +414,18 @@ export default function ShowDetailPage() {
           )}
         </div>
       </div>
+
+      {discussion && (
+        <DiscussionPanel
+          title={discussion.title}
+          subtitle={discussion.subtitle}
+          targetKey={discussion.targetKey}
+          rating={social.ratings[discussion.targetKey]}
+          onRate={score => rate(discussion.targetKey, score)}
+          onCommentCount={count => setCommentCount(discussion.targetKey, count)}
+          onClose={() => setDiscussion(null)}
+        />
+      )}
     </div>
   );
 }

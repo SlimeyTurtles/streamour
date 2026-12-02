@@ -26,6 +26,8 @@ streamour/
 │   │   ├── auth/invite/[token]/  # Public: check an invite link, accept it (creates the account)
 │   │   ├── admin/                # Owner-only: invites, members
 │   │   ├── avatar/[userId]/      # Profile pictures (stored in the database)
+│   │   ├── friends/, users/      # Friend requests; member search and profiles
+│   │   ├── social/, ratings/, comments/  # Ratings out of 10 and comments on shows, seasons, episodes
 │   │   ├── health/route.ts       # GET: public liveness + DB check (deploy smoke tests)
 │   │   ├── me/                   # Signed-in user: profile, password, avatar, sessions, watch state (progress, recently-played, settings)
 │   │   ├── media/[...path]/route.ts  # Serves media files with range requests
@@ -35,6 +37,8 @@ streamour/
 │   ├── invite/[token]/page.tsx   # Create an account from an invite link
 │   ├── settings/page.tsx         # Profile, picture, password, signed-in devices
 │   ├── admin/page.tsx            # Owners: invites and members
+│   ├── friends/page.tsx          # Friends, requests, find people
+│   ├── u/[username]/page.tsx     # A member's profile: ratings and comments
 │   ├── show/[id]/page.tsx        # Show detail with season/episode selection
 │   ├── watch/page.tsx            # Video player with progress tracking
 │   ├── layout.tsx                # Root layout
@@ -46,6 +50,9 @@ streamour/
 │   ├── password.ts               # scrypt hashPassword()/verifyPassword()
 │   ├── invites.ts                # Create, list, revoke and accept invites
 │   ├── profile.ts                # toPublicUser(): the only shape of a user other people may see
+│   ├── targets.ts                # Target key = media path of a show, season or episode (what ratings/comments attach to)
+│   ├── friends.ts                # Friend requests and friend lists
+│   ├── social.ts                 # Ratings and comments: summaries for a show, comment lists
 │   ├── api-client.ts             # Browser: api() JSON fetch helper for pages
 │   ├── auth.ts                   # Sessions: getSession(), requireSession(), createSession(), ensureOwner()
 │   ├── db.ts                     # Prisma client singleton (`import { db } from '@/lib/db'`)
@@ -80,6 +87,7 @@ streamour/
 
 - **Authentication**: Per-user sessions (opaque token in an HttpOnly cookie, hash in the DB, 30 days sliding). People sign in with a username or email and their own password; the shared `AUTH_PASSWORD` still signs in as the owner account while `LEGACY_PASSWORD_LOGIN` is on
 - **Accounts by invitation**: nobody can register on their own. An owner creates an invite at `/admin` (link, optionally emailed and bound to that address); the invitee opens `/invite/<token>` and picks a username, email and password
+- **Social**: friends (request/accept by username), ratings out of 10 and comments on shows, seasons and episodes, profile pages. Every member sees every rating and comment; friends' ratings are shown by name
 - **Media Scanning**: Auto-discovers shows/seasons/episodes from folder structure
 - **Video Streaming**: MKV files transcoded/remuxed to MP4 on-the-fly via ffmpeg (HEVC/H.265 auto-transcoded to H.264 for browser compatibility)
 - **Subtitles**: Embedded MKV subtitles extracted on-the-fly (prefers English), falls back to external SRT files, with position (top/middle/bottom) and sync controls
@@ -134,6 +142,10 @@ return a `User` row, or an email address, from a route someone else can call. Pa
 are hashed with scrypt (`lib/password.ts`). Profile pictures are stored in Postgres
 (`avatars`), resized by the browser before upload, and type-checked by their bytes.
 
+Ratings and comments attach to a **target key** (`lib/targets.ts`): the media-relative
+path of a show (`Show`), season (`Show/Season 1`) or episode (the episode key). Writes
+check that the target exists on disk (`existingTarget()` in `lib/social.ts`).
+
 Email (`lib/mail.ts`): `MAIL_PROVIDER=log` (default; prints to the server log, and
 staging is pinned to it) or `resend` (needs `RESEND_API_KEY`, `MAIL_FROM`). `APP_URL`
 is the public base URL for links in emails. All outbound email goes through
@@ -172,6 +184,11 @@ kept. Restore with `tools/restore-db.sh`; runbook on the wiki's Home Server page
 | `/api/me` | GET/PATCH | Your account; edit display name, username, email |
 | `/api/me/password`, `/api/me/avatar`, `/api/me/sessions` | | Change password, set/remove picture, list/revoke devices |
 | `/api/avatar/[userId]` | GET | A profile picture |
+| `/api/friends` | GET/POST, DELETE `/[userId]` | Friend lists; send/accept a request; decline, cancel or unfriend |
+| `/api/users/search`, `/api/users/[username]` | GET | Find members; a member's profile |
+| `/api/social?show=` | GET | Ratings and comment counts for a show and everything in it |
+| `/api/ratings` | PUT | `{ targetKey, score }` (1-10, null clears) |
+| `/api/comments` | GET/POST, PATCH/DELETE `/[id]` | Comments on a target; owners can delete anyone's |
 | `/api/auth/login` | DELETE | Logout (revokes the session, clears cookie) |
 | `/api/shows` | GET | List all shows with seasons/episodes |
 | `/api/me/progress` | GET/PUT | Position in an episode (`?episode=<key>`); PUT at 95%+ clears it |

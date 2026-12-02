@@ -12,6 +12,19 @@ export interface ChangelogEntry {
 // Newest first. The first entry's version is the current site version.
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.6.0',
+    date: '2026-12-02',
+    title: 'Friends, ratings and comments',
+    changes: {
+      added: [
+        'Rate any show, season or episode out of 10 and see the average from everyone on the site',
+        'Comment on shows, seasons and episodes; edit or delete your own comments',
+        'Add friends by username from the new Friends page, and see what your friends rated right next to the average',
+        'Profile pages show what someone has rated and said',
+      ],
+    },
+  },
+  {
     version: '1.5.0',
     date: '2026-12-02',
     title: 'Accounts by invitation',
