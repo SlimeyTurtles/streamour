@@ -307,6 +307,18 @@ check the live site (`/api/health`, the version on the server). Use staging firs
 anything touching playback, auth or migrations, and tear staging down afterwards. Only
 ever deploy production from `main`. Say in the final summary what was deployed.
 
+## Downloads (torrents on the server)
+
+A separate compose project on the server, `~/streamour-downloads` (source:
+`downloads/docker-compose.yml`; not part of the app deploy): qBittorrent inside a
+Gluetun container connected to Mullvad over WireGuard. Only that container uses the
+VPN, and qBittorrent is offline when the tunnel is down. Web UI: `http://192.168.68.64:3006`
+(LAN only). Finished downloads are saved into the media folder; unfinished ones stay in
+`/mnt/storage/torrents/incomplete`. It reads `MULLVAD_KEY`, `MULLVAD_ADDRESS` and
+`MEDIA_PATH` from `~/streamour/.env`. A download only appears on the site once it sits
+in `Show Name/Season N/`. Never install the Mullvad app on the host: it would route
+every app on the server through the VPN.
+
 ## Commands
 
 ```bash
