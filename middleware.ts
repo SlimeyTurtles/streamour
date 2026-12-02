@@ -30,7 +30,7 @@ export function middleware(request: NextRequest) {
   // A watch party guest has no session but may load the media of the show
   // their room is playing; the routes check that (lib/media-access.ts).
   // Keep the cookie name in sync with GUEST_COOKIE in lib/party.ts.
-  const guestMediaPath = ['/api/media/', '/api/hls/', '/api/tracks/', '/api/avatar/'].some(prefix =>
+  const guestMediaPath = ['/api/media/', '/api/img/', '/api/hls/', '/api/tracks/', '/api/avatar/'].some(prefix =>
     pathname.startsWith(prefix)
   );
   if (guestMediaPath && request.cookies.get('party_guest')?.value) {

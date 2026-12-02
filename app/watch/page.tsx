@@ -8,6 +8,8 @@ import { attachVideoSource, type VideoSource } from '@/lib/hls-client';
 import { SUBTITLES_OFF, validAudio, validSubtitle } from '@/lib/tracks';
 import { useEpisodeTracks } from '@/lib/use-episode-tracks';
 import TrackMenu from '@/components/TrackMenu';
+import { ArrowLeftIcon, PartyIcon } from '@/components/icons';
+import { imageUrl } from '@/lib/images';
 
 // TypeScript interfaces for show data
 interface Episode {
@@ -377,7 +379,7 @@ function WatchPageContent() {
 
   // Helper function to convert video path to thumbnail path
   const getThumbnailUrl = (videoPath: string): string => {
-    return videoPath.replace(/\.mkv$/i, '.jpg');
+    return videoPath.replace(/\.(mkv|mp4)$/i, '.jpg');
   };
 
   // Get next episode information
@@ -650,7 +652,7 @@ function WatchPageContent() {
 
   if (!videoUrl) {
     return (
-      <div className="min-h-screen bg-black text-white flex items-center justify-center">
+      <div className="min-h-screen bg-canvas text-gray-50 flex items-center justify-center">
         <div className="text-center">
           <h1 className="text-2xl mb-4">No video specified</h1>
           <button
@@ -687,52 +689,50 @@ function WatchPageContent() {
   const nextEpisodeInfo = getNextEpisode();
   const showId = getShowId();
 
+  const info = parseVideoUrl(videoUrl);
+  const hasSubtitles = Boolean(subtitlesUrl);
+  const CONTROL =
+    'h-9 px-3 inline-flex items-center gap-2 rounded-lg text-sm font-medium transition-colors';
+
   return (
-    <div className="min-h-screen bg-black text-white">
-      <header className="px-8 py-4 border-b border-gray-800">
-        <div className="flex items-center justify-between mb-2">
-          <button
-            onClick={() => router.push(showId ? `/show/${showId}` : '/')}
-            className="text-red-500 hover:text-red-400 transition-colors flex items-center gap-2"
-          >
-            <span>←</span> {showId ? 'Back to Season' : 'Back to Shows'}
-          </button>
-          <button
-            onClick={startParty}
-            disabled={startingParty}
-            className="bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-sm px-3 py-1.5 rounded-lg transition-colors"
-            title="Watch this episode in sync with other people"
-          >
-            {startingParty ? 'Starting…' : 'Watch together'}
-          </button>
+    <div className="min-h-screen bg-canvas text-gray-50">
+      <header className="h-14 px-3 sm:px-6 flex items-center gap-2 border-b border-gray-800">
+        <button
+          onClick={() => router.push(showId ? `/show/${showId}` : '/')}
+          aria-label={showId ? 'Back to the show' : 'Back to home'}
+          className="w-10 h-10 shrink-0 inline-flex items-center justify-center rounded-lg text-gray-300 hover:text-white hover:bg-gray-800"
+        >
+          <ArrowLeftIcon />
+        </button>
+        <div className="min-w-0">
+          <p className="text-xs text-gray-400 truncate">
+            {info ? `${info.showName} · ${info.seasonName}` : 'Streamour'}
+          </p>
+          <h1 className="text-sm sm:text-base font-semibold truncate">
+            {info ? info.episodeName.replace(/\.mp4$/i, '') : decodeURIComponent(title)}
+          </h1>
         </div>
-        <h1 className="text-xl font-semibold">{decodeURIComponent(title)}</h1>
       </header>
 
-      <main className="px-8 py-8">
-        <div className="max-w-6xl mx-auto">
-          <div className="bg-black rounded-lg overflow-hidden shadow-2xl relative">
-            {/* Subtitle styles */}
-            <style>{`
-              video::cue {
-                background-color: rgba(0, 0, 0, 0.8);
-                color: white;
-                font-size: 1.2em;
-                line-height: 1.4;
-                padding: 0.2em 0.4em;
-                border-radius: 4px;
-              }
-            `}</style>
+      <main className="mx-auto max-w-6xl sm:px-6 sm:py-6">
+        <div className="relative bg-black sm:rounded-xl overflow-hidden">
+          {/* Subtitle styles */}
+          <style>{`
+            video::cue {
+              background-color: rgba(0, 0, 0, 0.8);
+              color: white;
+              font-size: 1.2em;
+              line-height: 1.4;
+            }
+          `}</style>
 
-            {/* Video error message */}
-            {videoError && (
-              <div className="bg-red-900/90 text-red-200 px-4 py-4 text-center">
-                <p className="font-semibold mb-2">Video Playback Error</p>
-                <p className="text-sm">{videoError}</p>
-              </div>
-            )}
+          {videoError && (
+            <div className="bg-red-950 text-red-200 px-4 py-3 text-center text-sm" role="alert">
+              <p className="font-semibold">Video playback error</p>
+              <p className="mt-1">{videoError}</p>
+            </div>
+          )}
 
-            <div className="relative">
               <video
                 ref={videoRef}
                 controls
@@ -812,145 +812,47 @@ function WatchPageContent() {
               Your browser does not support the video tag.
               </video>
 
-              {/* HLS Loading indicator with progress */}
-              {hlsLoading && (
-                <div className="absolute inset-0 flex items-center justify-center bg-black/80">
-                  <div className="text-white text-center w-80">
-                    <svg className="animate-spin h-10 w-10 mx-auto mb-4" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                    </svg>
-                    <p className="text-lg font-semibold mb-2">
-                      {transcodeProgress !== null && transcodeProgress < 100
-                        ? 'Transcoding video...'
-                        : 'Preparing video...'}
-                    </p>
+          {/* Open this episode as a watch party, straight from the video */}
+          <button
+            onClick={startParty}
+            disabled={startingParty}
+            title="Watch this episode together: open a watch party"
+            className="absolute top-3 right-3 h-10 px-3 inline-flex items-center gap-2 rounded-lg bg-canvas/80 hover:bg-red-600 text-white text-sm font-semibold transition-colors disabled:opacity-60"
+          >
+            <PartyIcon />
+            <span className="hidden sm:inline">{startingParty ? 'Opening room…' : 'Watch together'}</span>
+            <span className="sr-only sm:hidden">Watch together</span>
+          </button>
 
-                    {/* Progress bar */}
-                    {transcodeProgress !== null && transcodeProgress < 100 && (
-                      <div className="mb-3">
-                        <div className="w-full bg-gray-700 rounded-full h-2.5 mb-2">
-                          <div
-                            className="bg-red-600 h-2.5 rounded-full transition-all duration-500"
-                            style={{ width: `${transcodeProgress}%` }}
-                          />
-                        </div>
-                        <p className="text-sm text-gray-300">{transcodeProgress}% complete</p>
-                      </div>
-                    )}
-
+          {/* First-time conversion progress */}
+          {hlsLoading && (
+            <div className="absolute inset-0 flex items-center justify-center bg-black/85" role="status">
+              <div className="text-center w-72 px-4">
+                <svg className="animate-spin h-9 w-9 mx-auto mb-4" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                </svg>
+                <p className="font-semibold mb-2">
+                  {transcodeProgress !== null && transcodeProgress < 100 ? 'Getting this episode ready…' : 'Loading…'}
+                </p>
+                {transcodeProgress !== null && transcodeProgress < 100 && (
+                  <>
+                    <div className="w-full bg-gray-700 rounded-full h-2 mb-2">
+                      <div className="bg-red-500 h-2 rounded-full transition-all" style={{ width: `${transcodeProgress}%` }} />
+                    </div>
                     <p className="text-sm text-gray-400">
-                      {transcodeProgress !== null && transcodeProgress < 100
-                        ? 'Converting video for browser playback'
-                        : 'First-time playback may take a few minutes to transcode'}
+                      {transcodeProgress}% · the first play of an episode takes longer
                     </p>
-                  </div>
-                </div>
-              )}
+                  </>
+                )}
+              </div>
             </div>
+          )}
+        </div>
 
-            {/* Manual CC Toggle Button and Subtitle Settings */}
-            {subtitlesUrl && subtitlesUrl !== '' && (
-              <div className="absolute bottom-20 right-4 flex gap-2">
-                <button
-                  onClick={() => {
-                    const video = videoRef.current;
-                    if (video && video.textTracks.length > 0) {
-                      const track = video.textTracks[0];
-                      if (track.mode === 'showing') {
-                        track.mode = 'hidden';
-                        setCaptionsEnabled(false);
-                      } else {
-                        track.mode = 'showing';
-                        setCaptionsEnabled(true);
-                      }
-                    }
-                  }}
-                  className={`${
-                    captionsEnabled
-                      ? 'bg-red-600 hover:bg-red-700'
-                      : 'bg-gray-800/90 hover:bg-gray-700'
-                  } text-white px-4 py-2 rounded-lg transition-colors font-bold shadow-lg`}
-                  title="Toggle Captions (C)"
-                >
-                  CC
-                </button>
-                <button
-                  onClick={() => setShowSubtitleSettings(!showSubtitleSettings)}
-                  className={`${
-                    showSubtitleSettings
-                      ? 'bg-red-600 hover:bg-red-700'
-                      : 'bg-gray-800/90 hover:bg-gray-700'
-                  } text-white px-3 py-2 rounded-lg transition-colors shadow-lg`}
-                  title="Subtitle Settings"
-                >
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                  </svg>
-                </button>
-              </div>
-            )}
-
-            {/* Subtitle Settings Panel */}
-            {showSubtitleSettings && subtitlesUrl && (
-              <div className="absolute bottom-32 right-4 bg-gray-900/95 rounded-lg p-4 shadow-xl min-w-64 backdrop-blur-sm border border-gray-700">
-                <h4 className="text-white font-semibold mb-3 text-sm">Subtitle Settings</h4>
-
-                {/* Position Controls */}
-                <div className="mb-4">
-                  <label className="text-gray-400 text-xs block mb-2">Position</label>
-                  <div className="flex gap-1">
-                    {(['top', 'middle', 'bottom'] as const).map((pos) => (
-                      <button
-                        key={pos}
-                        onClick={() => saveSubtitlePosition(pos)}
-                        className={`flex-1 px-3 py-1.5 text-xs rounded capitalize ${
-                          subtitlePosition === pos
-                            ? 'bg-red-600 text-white'
-                            : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-                        }`}
-                      >
-                        {pos}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Sync Controls */}
-                <div>
-                  <label className="text-gray-400 text-xs block mb-2">
-                    Sync Offset: <span className="text-white font-mono">{subtitleSync >= 0 ? '+' : ''}{subtitleSync.toFixed(1)}s</span>
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => saveSubtitleSync(Math.max(-10, subtitleSync - 0.5))}
-                      className="bg-gray-700 hover:bg-gray-600 text-white px-3 py-1 rounded text-sm"
-                    >
-                      -0.5s
-                    </button>
-                    <button
-                      onClick={() => saveSubtitleSync(0)}
-                      className="bg-gray-700 hover:bg-gray-600 text-white px-3 py-1 rounded text-sm"
-                    >
-                      Reset
-                    </button>
-                    <button
-                      onClick={() => saveSubtitleSync(Math.min(10, subtitleSync + 0.5))}
-                      className="bg-gray-700 hover:bg-gray-600 text-white px-3 py-1 rounded text-sm"
-                    >
-                      +0.5s
-                    </button>
-                  </div>
-                  <p className="text-gray-500 text-xs mt-2">
-                    {subtitleSync > 0 ? 'Subtitles appear later' : subtitleSync < 0 ? 'Subtitles appear earlier' : 'No offset'}
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="mt-4 flex justify-center">
+        <div className="px-4 sm:px-0">
+          {/* Audio, subtitles and their settings, in one row under the video */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-4">
             <TrackMenu
               idPrefix="watch"
               tracks={tracks}
@@ -959,110 +861,137 @@ function WatchPageContent() {
               onAudio={chooseAudio}
               onSubtitle={chooseSubtitle}
             />
+            {hasSubtitles && (
+              <div className="flex items-center gap-2 ml-auto">
+                <button
+                  onClick={() => {
+                    const video = videoRef.current;
+                    if (video && video.textTracks.length > 0) {
+                      const track = video.textTracks[0];
+                      const showing = track.mode === 'showing';
+                      track.mode = showing ? 'hidden' : 'showing';
+                      setCaptionsEnabled(!showing);
+                    }
+                  }}
+                  aria-pressed={captionsEnabled}
+                  title="Toggle captions (C)"
+                  className={`${CONTROL} ${captionsEnabled ? 'bg-gray-100 text-gray-950' : 'bg-gray-800 hover:bg-gray-700 text-gray-200'}`}
+                >
+                  CC {captionsEnabled ? 'on' : 'off'}
+                </button>
+                <button
+                  onClick={() => setShowSubtitleSettings(!showSubtitleSettings)}
+                  aria-expanded={showSubtitleSettings}
+                  className={`${CONTROL} ${showSubtitleSettings ? 'bg-gray-700 text-white' : 'bg-gray-800 hover:bg-gray-700 text-gray-200'}`}
+                >
+                  Subtitle timing
+                </button>
+              </div>
+            )}
           </div>
 
-          <div className="mt-4 text-center text-gray-400">
-            <p className="text-sm">
-              {subtitlesUrl && subtitlesUrl !== '' ? (
-                <span className={`px-3 py-1 rounded-full ${
-                  captionsEnabled
-                    ? 'bg-red-800 text-red-200'
-                    : 'bg-gray-800'
-                }`}>
-                  🔤 Subtitles {captionsEnabled ? 'ON' : 'OFF'}
-                </span>
-              ) : (
-                <span className="text-gray-500">No subtitles</span>
-              )}
-            </p>
-          </div>
-
-          {/* Only show keyboard shortcuts on desktop */}
-          {!isMobile && (
-            <div className="mt-6 text-center">
-              <div className="bg-gray-900 rounded-lg p-4 max-w-2xl mx-auto">
-                <h3 className="text-base font-semibold mb-3">Player Controls</h3>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-gray-300">
-                  <div className="space-y-1.5">
-                    <p><kbd className="bg-gray-700 px-1.5 py-0.5 rounded text-xs">Space</kbd> - Play/Pause</p>
-                    <p><kbd className="bg-gray-700 px-1.5 py-0.5 rounded text-xs">F</kbd> - Fullscreen</p>
-                    <p><kbd className="bg-gray-700 px-1.5 py-0.5 rounded text-xs">M</kbd> - Mute</p>
-                  </div>
-                  <div className="space-y-1.5">
-                    <p><kbd className="bg-gray-700 px-1.5 py-0.5 rounded text-xs">←/→</kbd> - Skip 5s</p>
-                    <p><kbd className="bg-gray-700 px-1.5 py-0.5 rounded text-xs">↑/↓</kbd> - Volume</p>
-                    <p><kbd className="bg-gray-700 px-1.5 py-0.5 rounded text-xs">C</kbd> - Toggle Captions</p>
-                  </div>
-                  <div className="space-y-1.5">
-                    <p><kbd className="bg-gray-700 px-1.5 py-0.5 rounded text-xs">,</kbd> - Subs earlier</p>
-                    <p><kbd className="bg-gray-700 px-1.5 py-0.5 rounded text-xs">.</kbd> - Subs later</p>
-                    <p className="text-gray-500">Sync: {subtitleSync >= 0 ? '+' : ''}{subtitleSync.toFixed(1)}s</p>
-                  </div>
+          {showSubtitleSettings && hasSubtitles && (
+            <div className="mt-3 rounded-xl bg-gray-900 ring-1 ring-gray-800 p-4 grid gap-5 sm:grid-cols-2">
+              <div>
+                <p className="text-xs text-gray-400 mb-2">Position</p>
+                <div className="flex gap-1">
+                  {(['top', 'middle', 'bottom'] as const).map((pos) => (
+                    <button
+                      key={pos}
+                      onClick={() => saveSubtitlePosition(pos)}
+                      aria-pressed={subtitlePosition === pos}
+                      className={`flex-1 h-9 text-sm rounded-lg capitalize ${
+                        subtitlePosition === pos ? 'bg-gray-100 text-gray-950 font-semibold' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
+                      }`}
+                    >
+                      {pos}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <p className="text-xs text-gray-400 mb-2">
+                  Timing:{' '}
+                  <span className="text-white font-mono">
+                    {subtitleSync >= 0 ? '+' : ''}
+                    {subtitleSync.toFixed(1)}s
+                  </span>{' '}
+                  {subtitleSync > 0 ? '(later)' : subtitleSync < 0 ? '(earlier)' : ''}
+                </p>
+                <div className="flex gap-1">
+                  <button onClick={() => saveSubtitleSync(Math.max(-10, subtitleSync - 0.5))} className="flex-1 h-9 text-sm rounded-lg bg-gray-800 hover:bg-gray-700">
+                    Earlier
+                  </button>
+                  <button onClick={() => saveSubtitleSync(0)} className="flex-1 h-9 text-sm rounded-lg bg-gray-800 hover:bg-gray-700">
+                    Reset
+                  </button>
+                  <button onClick={() => saveSubtitleSync(Math.min(10, subtitleSync + 0.5))} className="flex-1 h-9 text-sm rounded-lg bg-gray-800 hover:bg-gray-700">
+                    Later
+                  </button>
                 </div>
               </div>
             </div>
           )}
 
-          {/* Next Episode Card */}
+          {/* Up next */}
           {nextEpisodeInfo && (
-            <div className="mt-6">
-              <div
-                onClick={handleNextEpisode}
-                className="bg-gray-900 rounded-lg overflow-hidden shadow-xl cursor-pointer transition-all duration-300 hover:scale-[1.01] hover:brightness-110 group max-w-3xl mx-auto"
-              >
-                <div className="flex flex-col md:flex-row">
-                  {/* Thumbnail */}
-                  <div className="md:w-1/3 flex-shrink-0">
-                    <div className="relative aspect-video bg-gray-800">
-                      {!thumbnailError ? (
-                        <img
-                          src={getThumbnailUrl(nextEpisodeInfo.episode.path)}
-                          alt={`${nextEpisodeInfo.episode.name} thumbnail`}
-                          className="w-full h-full object-cover"
-                          loading="lazy"
-                          onError={() => {
-                            setThumbnailError(true);
-                          }}
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-gray-600">
-                          <svg className="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                          </svg>
-                        </div>
-                      )}
-                      {/* Dark overlay on hover */}
-                      <div className="absolute inset-0 bg-black opacity-0 group-hover:opacity-20 transition-opacity duration-300"></div>
-                    </div>
+            <button
+              onClick={handleNextEpisode}
+              className="group mt-6 w-full max-w-2xl flex items-center gap-4 text-left rounded-xl bg-gray-900 hover:bg-gray-800 ring-1 ring-gray-800 p-3 transition-colors"
+            >
+              <span className="relative block w-36 sm:w-44 shrink-0 aspect-video rounded-lg overflow-hidden bg-gray-800">
+                {!thumbnailError && (
+                  // eslint-disable-next-line @next/next/no-img-element -- resized by our own /api/img
+                  <img
+                    src={imageUrl(getThumbnailUrl(nextEpisodeInfo.episode.path), 320)}
+                    alt=""
+                    width={320}
+                    height={180}
+                    loading="lazy"
+                    decoding="async"
+                    className="absolute inset-0 w-full h-full object-cover"
+                    onError={() => setThumbnailError(true)}
+                  />
+                )}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-xs font-bold uppercase tracking-wider text-red-400">
+                  Up next{nextEpisodeInfo.isNextSeason ? ' · new season' : ''}
+                </span>
+                <span className="block font-semibold mt-1 line-clamp-2 group-hover:text-red-300">
+                  {nextEpisodeInfo.episode.name}
+                </span>
+                <span className="block text-sm text-gray-400 truncate">
+                  {nextEpisodeInfo.showName} · {nextEpisodeInfo.seasonName}
+                </span>
+              </span>
+            </button>
+          )}
+
+          {/* Keyboard shortcuts: desktop only, tucked away */}
+          {!isMobile && (
+            <details className="mt-6 mb-8 text-sm text-gray-400">
+              <summary className="cursor-pointer hover:text-gray-200 w-fit">Keyboard shortcuts</summary>
+              <dl className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-1.5 max-w-2xl">
+                {[
+                  ['Space', 'Play or pause'],
+                  ['F', 'Fullscreen'],
+                  ['M', 'Mute'],
+                  ['← / →', 'Back or forward 5s'],
+                  ['↑ / ↓', 'Volume'],
+                  ['C', 'Captions'],
+                  [',', 'Subtitles earlier'],
+                  ['.', 'Subtitles later'],
+                ].map(([key, what]) => (
+                  <div key={key} className="flex items-center gap-2">
+                    <dt>
+                      <kbd className="bg-gray-800 text-gray-200 px-1.5 py-0.5 rounded text-xs font-mono">{key}</kbd>
+                    </dt>
+                    <dd>{what}</dd>
                   </div>
-
-                  {/* Content */}
-                  <div className="flex-1 p-4 md:p-5 flex items-center justify-between">
-                    <div className="flex flex-col justify-center">
-                      {/* Episode Name */}
-                      <h3 className="text-lg md:text-xl font-bold mb-1 text-white group-hover:text-red-400 transition-colors">
-                        {nextEpisodeInfo.episode.name}
-                      </h3>
-
-                      {/* Season Info */}
-                      <p className="text-gray-400 text-sm">
-                        {nextEpisodeInfo.showName} • {nextEpisodeInfo.seasonName}
-                        {nextEpisodeInfo.isNextSeason && (
-                          <span className="ml-2 text-red-500 font-semibold">New Season!</span>
-                        )}
-                      </p>
-                    </div>
-
-                    {/* Up Next Badge - Right Side */}
-                    <div className="flex-shrink-0 ml-4">
-                      <span className="inline-block bg-red-600 text-white text-xs font-semibold px-2 py-1 rounded uppercase tracking-wide">
-                        Up Next
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
+                ))}
+              </dl>
+            </details>
           )}
         </div>
       </main>
@@ -1073,7 +1002,7 @@ function WatchPageContent() {
 export default function WatchPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen bg-black text-white flex items-center justify-center">
+      <div className="min-h-screen bg-canvas text-gray-50 flex items-center justify-center">
         <div className="text-2xl">Loading player...</div>
       </div>
     }>

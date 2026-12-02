@@ -1,26 +1,87 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Design tokens. Dark only. The site is used on phones and old laptops over
+ * slow links, so the look is flat: solid surfaces, one accent colour, no
+ * blurs, no large gradients or shadows, system fonts (nothing to download).
+ *
+ * The neutral and red scales of Tailwind are replaced with the site's own, so
+ * `bg-gray-900`, `border-gray-800`, `bg-red-600` and friends are the tokens.
+ *   gray-950 page inset · gray-900 surface · gray-800 raised/control ·
+ *   gray-700 border · gray-400/500 secondary text
+ *   red-600 primary action (white text on it passes AA) · red-400/500 accents
+ * Semantic extras: canvas (page), live (watching now), rec (recommended).
+ */
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-canvas: #0a0a0e;
+  --color-gray-50: #f5f5f8;
+  --color-gray-100: #e8e8ee;
+  --color-gray-200: #d0d0da;
+  --color-gray-300: #b3b3c1;
+  --color-gray-400: #9494a6;
+  --color-gray-500: #72728a;
+  --color-gray-600: #4c4c5c;
+  --color-gray-700: #32323f;
+  --color-gray-800: #21212b;
+  --color-gray-900: #16161d;
+  --color-gray-950: #0f0f14;
+
+  --color-red-200: #ffc2c9;
+  --color-red-300: #ff9aa6;
+  --color-red-400: #ff7584;
+  --color-red-500: #ff4d61;
+  --color-red-600: #e02a41;
+  --color-red-700: #c21f35;
+  --color-red-800: #8a1c2b;
+  --color-red-900: #581520;
+  --color-red-950: #2c0b11;
+
+  --color-live: #34d399;
+  --color-rec: #fbbf24;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: var(--color-canvas);
+  color-scheme: dark;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-canvas);
+  color: var(--color-gray-50);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeSpeed;
+}
+
+/* Rows of cards scroll sideways with the finger or the trackpad; no script. */
+.row-scroll {
+  display: flex;
+  gap: 0.75rem;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-gray-700) transparent;
+  padding-bottom: 0.5rem;
+  -webkit-overflow-scrolling: touch;
+}
+.row-scroll > * {
+  flex: none;
+  scroll-snap-align: start;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-red-400);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

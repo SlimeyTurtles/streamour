@@ -12,6 +12,30 @@ export interface ChangelogEntry {
 // Newest first. The first entry's version is the current site version.
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.0.0',
+    date: '2026-12-02',
+    title: 'A new Streamour',
+    changes: {
+      added: [
+        'A new home page: what you were watching is at the top, ready to resume, followed by the other things you have in progress and what you watched recently',
+        'Rows for My list, Popular with friends, Popular on Streamour, Top rated and each category',
+        'Friends on every show: a green ring when a friend is watching it right now, a gold ring with a star when they recommend it, and a grey ring when they have watched it',
+        'My list: save a show for later from its page',
+        'Recommend a show to your friends from its page',
+        'Browse page with search, categories and sorting',
+        'Start a watch party from anywhere: the button on the video, the screen icon next to any episode, or the Parties page, which lists every show with a Start button',
+        'A switch in Settings to stop showing friends what you watch',
+        'Owners can give shows categories on the Admin page',
+      ],
+      changed: [
+        'New look across the whole site, with the main places (Home, Browse, My list, Parties, Friends) always one tap away: along the top on a computer, along the bottom on a phone',
+        'Much lighter pages: posters and thumbnails are now sent at the size they are shown, pages arrive ready to read, and nothing extra (like fonts) is downloaded',
+        'Show pages list episodes with your progress on each, and seasons are tabs',
+        'The player has its audio, subtitle and subtitle timing controls in one row under the video',
+      ],
+    },
+  },
+  {
     version: '1.7.0',
     date: '2026-12-02',
     title: 'Watch parties, sub or dub',

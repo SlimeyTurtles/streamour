@@ -31,6 +31,7 @@ streamour/
 │   │   ├── health/route.ts       # GET: public liveness + DB check (deploy smoke tests)
 │   │   ├── me/                   # Signed-in user: profile, password, avatar, sessions, watch state (progress, recently-played, settings)
 │   │   ├── media/[...path]/route.ts  # Serves media files with range requests
+│   │   ├── img/[...path]/route.ts    # Posters and thumbnails resized to a fixed width (?w=), cached
 │   │   ├── hls/[...path]/route.ts    # HLS for MKV: master.m3u8, playlist + segments, a<N>/ audio renditions, progress
 │   │   ├── tracks/[...path]/route.ts # Audio tracks and subtitles an episode offers
 │   │   ├── party/                # Watch parties: create/list, and per room: state, join, events (SSE), playback, chat, episode, members
@@ -44,11 +45,14 @@ streamour/
 │   ├── u/[username]/page.tsx     # A member's profile: ratings and comments
 │   ├── party/page.tsx            # Your open watch parties
 │   ├── party/[id]/page.tsx       # A watch party room (also the guest join screen; public route)
-│   ├── show/[id]/page.tsx        # Show detail with season/episode selection
+│   ├── show/[id]/page.tsx        # Show: actions, friends on it, season tabs, episodes (server-rendered)
+│   ├── browse/page.tsx           # Search, categories, sorting (server-rendered; works without script)
+│   ├── list/page.tsx             # My list
 │   ├── watch/page.tsx            # Video player with progress tracking
-│   ├── layout.tsx                # Root layout
-│   └── page.tsx                  # Home page with show grid + continue watching
-├── components/                   # Shared client components (Avatar, UserMenu, PageShell, ui.tsx form pieces)
+│   ├── layout.tsx, globals.css   # Root layout; design tokens
+│   ├── loading.tsx               # Skeleton shown while a page's data loads
+│   └── page.tsx                  # Home: continue watching, recently watched, rows (server-rendered)
+├── components/                   # AppShell (nav frame), PosterCard, ShowRow, FriendStack, ShowActions, icons, ui.tsx form pieces, ...
 ├── lib/
 │   ├── changelog.ts              # Drives /updates
 │   ├── account-rules.ts          # Username/email/password rules (pure, shared by browser and server)
@@ -58,7 +62,11 @@ streamour/
 │   ├── targets.ts                # Target key = media path of a show, season or episode (what ratings/comments attach to)
 │   ├── friends.ts                # Friend requests and friend lists
 │   ├── social.ts                 # Ratings and comments: summaries for a show, comment lists
-│   ├── library.ts                # scanLibrary(): shows/seasons/episodes from the media folder
+│   ├── library.ts                # scanLibrary(): shows/seasons/episodes from the media folder (cached 15s)
+│   ├── catalog.ts                # buildCatalog()/buildHome(): show cards and the home page for one viewer
+│   ├── activity.ts, activity-rules.ts  # Watch history per show, friends' badges, popularity, My list, recommendations, categories
+│   ├── images.ts                 # imageUrl()/imageSrcSet(): URLs for /api/img at the allowed widths
+│   ├── viewer.ts                 # requireViewer(): the signed-in user for server-rendered pages (redirects to /login)
 │   ├── tracks.ts, media-probe.ts # Audio/subtitle track types and defaults (pure); ffprobe of a file's streams
 │   ├── hls-client.ts             # Browser: attachVideoSource() puts an episode into a <video> (hls.js or native), switches audio
 │   ├── party-rules.ts            # Watch party rules (pure, tested): the room clock, who may manage, input limits
@@ -100,6 +108,9 @@ streamour/
 - **Authentication**: Per-user sessions (opaque token in an HttpOnly cookie, hash in the DB, 30 days sliding). People sign in with a username or email and their own password; the shared `AUTH_PASSWORD` still signs in as the owner account while `LEGACY_PASSWORD_LOGIN` is on
 - **Accounts by invitation**: nobody can register on their own. An owner creates an invite at `/admin` (link, optionally emailed and bound to that address); the invitee opens `/invite/<token>` and picks a username, email and password
 - **Social**: friends (request/accept by username), ratings out of 10 and comments on shows, seasons and episodes, profile pages. Every member sees every rating and comment; friends' ratings are shown by name
+- **Home**: continue watching first, then other things in progress, recently watched, My list, popular with friends, popular, top rated, and a row per category
+- **Friends' activity**: under each show, friends who are watching it now, recommend it, or have watched it (`show_activity`, `recommendations`); a Settings switch (`users.share_activity`) hides your watching from friends
+- **My list** and **Recommend** per show; **categories** are assigned by owners in Admin (the library has no genre data)
 - **Watch parties**: a member opens a room on an episode (`/party/<id>`); everyone's player follows one shared clock, so play, pause and seek by anyone apply to all. Chat, people list, room admins, episode picker. People without an account join as guests with the room's 4-digit code
 - **Audio and subtitle tracks**: MKV episodes offer every audio track (sub/dub) and every text subtitle track; in a party the host can fix them for everyone
 - **Media Scanning**: Auto-discovers shows/seasons/episodes from folder structure
@@ -177,10 +188,32 @@ staging is pinned to it) or `resend` (needs `RESEND_API_KEY`, `MAIL_FROM`). `APP
 is the public base URL for links in emails. All outbound email goes through
 `sendMail()`; don't call a provider directly.
 
+## Pages, design and performance
+
+The site must stay fast on slow devices and thin connections. Rules that keep it so:
+
+- **Pages that show data are server components** (`app/page.tsx`, `browse`, `list`,
+  `show/[id]`, `party`): they call `requireViewer()` and the `lib/` functions directly and
+  send finished HTML. Only the interactive bits are client components (`ShowActions`,
+  `ShowEpisodes`, the player, the party room). Don't add a client-side fetch for
+  something the server could have rendered.
+- **Every signed-in page sits in `AppShell`** (top nav on wide screens, bottom tab bar on
+  phones). Account pages use `PageShell`, which wraps it.
+- **Never put a library image in an `<img>` at full size.** Use `imageUrl()` /
+  `imageSrcSet()` from `lib/images.ts` (they point at `/api/img`), give the `<img>` a
+  `width`/`height` and a fixed-aspect box so nothing shifts, and `loading="lazy"` unless it
+  is at the top of the page.
+- **Card links use `prefetch={false}`**; a row of posters must not prefetch a row of pages.
+- **Design tokens are in `app/globals.css`**: Tailwind's `gray` and `red` scales are
+  replaced with the site's own, plus `canvas` (page background), `live` (watching now) and
+  `rec` (recommended). Use those classes; don't introduce other colours, web fonts, blurs
+  or large shadows. Icons are inline SVGs in `components/icons.tsx`.
+- Rows scroll sideways with CSS (`.row-scroll`), not a carousel script.
+
 ## Generated files (cache)
 
 The media folder is read-only in production. Never write next to source files:
-generated HLS and thumbnails go under `CACHE_DIR` (`/cache` in Docker, `./.cache` in
+generated HLS, thumbnails and resized images (`img/<width>/...`) go under `CACHE_DIR` (`/cache` in Docker, `./.cache` in
 dev), mirrored by media path (`hls/<Show>/<Season>/<file>.mkv/`,
 `thumbnails/<Show>/...`); use the helpers in `lib/cache.ts`. Readers check the cache
 first, then fall back to legacy `<file>.mkv.hls/` folders next to the source. Any route
@@ -223,6 +256,9 @@ kept. Restore with `tools/restore-db.sh`; runbook on the wiki's Home Server page
 | `/api/me/import-legacy` | POST | One-time import of a browser's old `localStorage` data |
 | `/api/health` | GET | Public; 200 when the app is up and can reach the database |
 | `/api/media/[...path]` | GET/HEAD | Serve media files (range support) |
+| `/api/img/[...path]?w=` | GET | A poster or thumbnail as a JPEG at 160, 320, 480 or 720 wide |
+| `/api/me/watchlist`, `/api/me/recommendations` | PUT | `{ showName, saved }` / `{ showName, recommended }` |
+| `/api/admin/categories` | GET/PUT | Owner: shows with their categories; replace a show's categories |
 | `/api/hls/[...path]` | GET | `<video>/master.m3u8`, `playlist.m3u8`, `segmentNNN.ts`, `a<N>/...` (audio track N), `progress` |
 | `/api/tracks/[...path]` | GET | Audio tracks and subtitles of an episode |
 | `/api/party` | GET/POST | Your open rooms; start one with `{ episodeKey }` |

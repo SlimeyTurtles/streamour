@@ -307,6 +307,97 @@ function MembersCard() {
   );
 }
 
+interface CategoryShow {
+  name: string;
+  categories: string[];
+}
+
+function CategoryRow({ show, known, onSaved }: { show: CategoryShow; known: string[]; onSaved: () => void }) {
+  const [text, setText] = useState(show.categories.join(', '));
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const id = `categories-${show.name.replace(/\W+/g, '-')}`;
+
+  const save = async () => {
+    setState('saving');
+    try {
+      const data = await api<{ categories: string[] }>('/api/admin/categories', {
+        method: 'PUT',
+        body: { showName: show.name, categories: text.split(',') },
+      });
+      setText(data.categories.join(', '));
+      setState('saved');
+      onSaved();
+    } catch {
+      setState('error');
+    }
+  };
+
+  return (
+    <li className="py-3">
+      <label htmlFor={id} className="block text-sm font-medium mb-1.5">
+        {show.name}
+      </label>
+      <div className="flex gap-2">
+        <input
+          id={id}
+          value={text}
+          onChange={e => {
+            setText(e.target.value);
+            setState('idle');
+          }}
+          list="known-categories"
+          placeholder={known.length > 0 ? known.slice(0, 3).join(', ') : 'Comedy, Animation'}
+          className="flex-1 min-w-0 px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg text-sm focus:outline-none focus:border-red-500"
+        />
+        <Button variant="secondary" small disabled={state === 'saving'} onClick={save}>
+          {state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : 'Save'}
+        </Button>
+      </div>
+      {state === 'error' && <p className="text-sm text-red-400 mt-1.5">Could not save. Try again.</p>}
+    </li>
+  );
+}
+
+function CategoriesCard() {
+  const [data, setData] = useState<{ shows: CategoryShow[]; known: string[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setData(await api<{ shows: CategoryShow[]; known: string[] }>('/api/admin/categories'));
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }, []);
+  useLoad(load);
+
+  return (
+    <Card title="Categories">
+      <p className="text-sm text-gray-400 mb-2">
+        Give each show its categories, separated by commas. They become rows on the home page and filters when
+        browsing.
+      </p>
+      {error && <Notice kind="error">{error}</Notice>}
+      {!data ? (
+        <p className="text-sm text-gray-400">Loading…</p>
+      ) : (
+        <>
+          <datalist id="known-categories">
+            {data.known.map(category => (
+              <option key={category} value={category} />
+            ))}
+          </datalist>
+          <ul className="divide-y divide-gray-800">
+            {data.shows.map(show => (
+              <CategoryRow key={show.name} show={show} known={data.known} onSaved={load} />
+            ))}
+          </ul>
+        </>
+      )}
+    </Card>
+  );
+}
+
 export default function AdminPage() {
   const { me } = useMe();
   return (
@@ -319,6 +410,7 @@ export default function AdminPage() {
         <div className="space-y-6">
           <InvitesCard />
           <MembersCard />
+          <CategoriesCard />
         </div>
       )}
     </PageShell>

@@ -3,10 +3,18 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Avatar from './Avatar';
-import type { Me } from '@/lib/use-me';
+
+/** What the menu needs to know about the signed-in person. */
+export interface MenuUser {
+  displayName: string;
+  username: string | null;
+  email?: string;
+  avatarUrl: string | null;
+  role: 'OWNER' | 'MEMBER';
+}
 
 /** The avatar in the header and the menu behind it. */
-export default function UserMenu({ me }: { me: Me | null }) {
+export default function UserMenu({ me }: { me: MenuUser | null }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -39,8 +47,6 @@ export default function UserMenu({ me }: { me: Me | null }) {
 
   const items: { href: string; label: string }[] = [
     ...(me.username ? [{ href: `/u/${me.username}`, label: 'Your profile' }] : []),
-    { href: '/friends', label: 'Friends' },
-    { href: '/party', label: 'Watch parties' },
     { href: '/settings', label: 'Settings' },
     ...(me.role === 'OWNER' ? [{ href: '/admin', label: 'Admin' }] : []),
   ];
@@ -63,7 +69,7 @@ export default function UserMenu({ me }: { me: Me | null }) {
         >
           <div className="px-4 py-3 border-b border-gray-800">
             <div className="font-semibold truncate">{me.displayName}</div>
-            <div className="text-xs text-gray-400 truncate">{me.username ? `@${me.username}` : me.email}</div>
+            <div className="text-xs text-gray-400 truncate">{me.username ? `@${me.username}` : (me.email ?? '')}</div>
           </div>
           {items.map(item => (
             <Link

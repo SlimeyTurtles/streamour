@@ -21,7 +21,7 @@ function formatDate(date: string): string {
 
 export default function UpdatesPage() {
   return (
-    <div className="min-h-screen bg-black text-white">
+    <div className="min-h-screen bg-canvas text-gray-50">
       <header className="px-8 py-6 border-b border-gray-800 flex items-center justify-between">
         <div>
           <h1 className="text-4xl font-bold text-red-500">Updates</h1>

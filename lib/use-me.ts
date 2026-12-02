@@ -13,6 +13,7 @@ export interface Me {
   avatarUrl: string | null;
   role: 'OWNER' | 'MEMBER';
   hasPassword: boolean;
+  shareActivity: boolean;
 }
 
 /** The signed-in account. `me` is null until it has loaded. */

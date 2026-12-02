@@ -2,6 +2,7 @@
 // player settings. The API routes under app/api/me are thin wrappers over this.
 
 import { db } from './db';
+import { recordActivity } from './activity';
 import { episodeKeyFromVideoPath, parseEpisodeKey } from './episode-key';
 
 /** Past this fraction an episode counts as finished and its progress is dropped. */
@@ -52,6 +53,10 @@ export async function saveProgress(
   if (!info || !isSeconds(positionS) || !isSeconds(durationS)) {
     return false;
   }
+
+  // Kept after the progress row is gone: who watched what, and when
+  // (friends' "watching now", "recently watched", "popular").
+  await recordActivity(userId, info.episodeKey);
 
   if (durationS > 0 && positionS / durationS >= FINISHED_FRACTION) {
     await db.$transaction([
