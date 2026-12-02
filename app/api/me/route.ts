@@ -27,11 +27,12 @@ export async function GET() {
       avatarUrl: avatarUrl(user),
       role: user.role,
       hasPassword: user.passwordHash !== null,
+      shareActivity: user.shareActivity,
     },
   });
 }
 
-// PATCH { displayName?, username?, email? }: edit your own profile.
+// PATCH { displayName?, username?, email?, shareActivity? }: edit your own profile.
 export async function PATCH(request: NextRequest) {
   const auth = await requireSession();
   if (auth instanceof NextResponse) return auth;
@@ -46,6 +47,10 @@ export async function PATCH(request: NextRequest) {
     const problem = displayNameError(displayName);
     if (problem) return jsonError(problem, 400, { field: 'displayName' });
     data.displayName = displayName;
+  }
+
+  if (typeof body.shareActivity === 'boolean') {
+    data.shareActivity = body.shareActivity;
   }
 
   if (typeof body.username === 'string') {

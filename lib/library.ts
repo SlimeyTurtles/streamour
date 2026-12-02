@@ -13,6 +13,8 @@ export interface Show {
   name: string;
   thumbnail: string | null;
   seasons: Season[];
+  /** When something was last added to the show's folders (ms), for "recently added". */
+  addedAt: number;
 }
 
 export interface Season {
@@ -24,9 +26,43 @@ export interface Episode {
   name: string;
   path: string;
   subtitles?: string;
+  /** URL of the episode's thumbnail when one exists (next to the video or generated). */
+  thumbnail?: string;
 }
 
-export async function scanLibrary(): Promise<Show[]> {
+// Pages ask for the library several times per view; walking the folders once
+// every few seconds is plenty. Callers must not modify the result.
+const SCAN_TTL_MS = 15_000;
+const globalForLibrary = globalThis as unknown as {
+  libraryScan?: { at: number; dir: string; shows: Promise<Show[]> };
+};
+
+export function scanLibrary(): Promise<Show[]> {
+  const cached = globalForLibrary.libraryScan;
+  const dir = getMediaDir();
+  if (cached && cached.dir === dir && Date.now() - cached.at < SCAN_TTL_MS) {
+    return cached.shows;
+  }
+  const shows = scanMediaFolder();
+  globalForLibrary.libraryScan = { at: Date.now(), dir, shows };
+  // A failed scan must not be served for the next 15 seconds.
+  shows.catch(() => {
+    if (globalForLibrary.libraryScan?.shows === shows) {
+      globalForLibrary.libraryScan = undefined;
+    }
+  });
+  return shows;
+}
+
+async function mtimeMs(target: string): Promise<number> {
+  try {
+    return (await fs.stat(target)).mtimeMs;
+  } catch {
+    return 0;
+  }
+}
+
+async function scanMediaFolder(): Promise<Show[]> {
   const mediaPath = getMediaDir();
 
   try {
@@ -45,7 +81,8 @@ export async function scanLibrary(): Promise<Show[]> {
         id: entry.name.toLowerCase().replace(/\s+/g, '-'),
         name: entry.name,
         thumbnail: null,
-        seasons: []
+        seasons: [],
+        addedAt: await mtimeMs(showPath),
       };
 
       const showContents = await fs.readdir(showPath, { withFileTypes: true });
@@ -60,8 +97,11 @@ export async function scanLibrary(): Promise<Show[]> {
             episodes: []
           };
 
+          show.addedAt = Math.max(show.addedAt, await mtimeMs(seasonPath));
+
           try {
             const seasonContents = await fs.readdir(seasonPath);
+            const seasonFiles = new Set(seasonContents);
             const videoFiles = seasonContents
               .filter(file => file.match(/\.(mkv|mp4)$/i))
               .sort();
@@ -83,6 +123,14 @@ export async function scanLibrary(): Promise<Show[]> {
                 seasonContents.find(file => file === `${baseName}.srt`);
               if (subtitleFile) {
                 episode.subtitles = mediaUrl(subtitleFile);
+              }
+
+              const thumbnailFile = `${baseName}.jpg`;
+              if (
+                seasonFiles.has(thumbnailFile) ||
+                existsSync(thumbnailCachePath(path.join(seasonPath, thumbnailFile)))
+              ) {
+                episode.thumbnail = mediaUrl(thumbnailFile);
               }
 
               season.episodes.push(episode);

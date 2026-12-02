@@ -33,6 +33,8 @@ model User {
   // Set when an owner disables the account: it can't sign in and its sessions
   // are revoked, but its progress is kept in case it is re-enabled.
   disabledAt      DateTime? @map("disabled_at")
+  // Friends see which shows this person is watching or has watched.
+  shareActivity   Boolean   @default(true) @map("share_activity")
   createdAt       DateTime  @default(now()) @map("created_at")
 
   sessions       Session[]
@@ -46,6 +48,9 @@ model User {
   ratings        Rating[]
   comments       Comment[]
   partiesHosted  Party[]
+  showActivity   ShowActivity[]
+  watchlist      WatchlistItem[]
+  recommendations Recommendation[]
   partyMembers   PartyMember[]
 
   @@map("users")
@@ -275,4 +280,58 @@ model PartyMessage {
 
   @@index([partyId, createdAt])
   @@map("party_messages")
+}
+
+// When a user last watched each show. Unlike watch_progress (deleted when an
+// episode is finished) this stays, so it answers "has watched", "is watching
+// now" (last_watched_at within a minute or two) and "what is popular".
+// `show_name` is the show's folder name, as in rating target keys.
+model ShowActivity {
+  userId        String   @map("user_id")
+  showName      String   @map("show_name")
+  // The episode they were on, for "recently watched".
+  episodeKey    String   @map("episode_key")
+  lastWatchedAt DateTime @default(now()) @map("last_watched_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, showName])
+  @@index([showName, lastWatchedAt])
+  @@index([userId, lastWatchedAt])
+  @@map("show_activity")
+}
+
+// "My list": shows a user saved to watch later.
+model WatchlistItem {
+  userId    String   @map("user_id")
+  showName  String   @map("show_name")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, showName])
+  @@map("watchlist_items")
+}
+
+// A user recommends a show to their friends.
+model Recommendation {
+  userId    String   @map("user_id")
+  showName  String   @map("show_name")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, showName])
+  @@index([showName])
+  @@map("recommendations")
+}
+
+// Categories (genres) an owner gave a show; the library on disk has none.
+model ShowCategory {
+  showName String @map("show_name")
+  category String
+
+  @@id([showName, category])
+  @@index([category])
+  @@map("show_categories")
 }

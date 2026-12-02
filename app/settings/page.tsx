@@ -234,6 +234,50 @@ function SessionsCard() {
   );
 }
 
+function PrivacyCard({ me, reload }: { me: Me; reload: () => Promise<void> }) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const toggle = async (shareActivity: boolean) => {
+    setSaving(true);
+    setError(null);
+    try {
+      await api('/api/me', { method: 'PATCH', body: { shareActivity } });
+      await reload();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card title="Privacy">
+      <label className="flex items-start gap-3 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={me.shareActivity}
+          disabled={saving}
+          onChange={e => toggle(e.target.checked)}
+          className="mt-1 w-4 h-4 accent-red-600"
+        />
+        <span>
+          <span className="block text-sm font-medium">Show friends what I watch</span>
+          <span className="block text-xs text-gray-500 mt-0.5">
+            Your picture appears under a show for your friends while you are watching it and after you have
+            watched it. Your ratings, comments and recommendations are always visible.
+          </span>
+        </span>
+      </label>
+      {error && (
+        <div className="mt-3">
+          <Notice kind="error">{error}</Notice>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export default function SettingsPage() {
   const { me, reload } = useMe();
   return (
@@ -243,6 +287,7 @@ export default function SettingsPage() {
       ) : (
         <div className="space-y-6">
           <ProfileCard me={me} reload={reload} />
+          <PrivacyCard me={me} reload={reload} />
           <PasswordCard me={me} reload={reload} />
           <SessionsCard />
         </div>
