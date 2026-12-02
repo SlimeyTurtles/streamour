@@ -1,9 +1,9 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import Link from 'next/link';
 import { useLoad } from '@/lib/use-load';
 import PageShell from '@/components/PageShell';
-import Avatar from '@/components/Avatar';
 import { Button, Card, Field, Notice } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api-client';
 import { useMe } from '@/lib/use-me';
@@ -17,17 +17,6 @@ interface InviteRow {
   maxUses: number;
   useCount: number;
   status: 'active' | 'used' | 'expired' | 'revoked';
-}
-
-interface MemberRow {
-  id: string;
-  username: string | null;
-  displayName: string;
-  email: string;
-  avatarUrl: string | null;
-  role: 'OWNER' | 'MEMBER';
-  disabled: boolean;
-  isYou: boolean;
 }
 
 interface NewInvite {
@@ -225,84 +214,17 @@ function InvitesCard() {
 }
 
 function MembersCard() {
-  const [members, setMembers] = useState<MemberRow[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const data = await api<{ members: MemberRow[] }>('/api/admin/members');
-      setMembers(data.members);
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }, []);
-  useLoad(load);
-
-  const update = async (member: MemberRow, body: { role?: string; disabled?: boolean }) => {
-    setError(null);
-    if (body.disabled && !window.confirm(`Disable ${member.displayName}? They are signed out everywhere and can't sign in until you enable them again.`)) {
-      return;
-    }
-    if (body.role === 'OWNER' && !window.confirm(`Make ${member.displayName} an owner? Owners can invite people, manage members and do everything you can.`)) {
-      return;
-    }
-    try {
-      await api(`/api/admin/members/${member.id}`, { method: 'PATCH', body });
-      await load();
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  };
-
   return (
     <Card title="Members">
-      {error && (
-        <div className="mb-4">
-          <Notice kind="error">{error}</Notice>
-        </div>
-      )}
-      {!members ? (
-        <p className="text-sm text-gray-400">Loading…</p>
-      ) : (
-        <ul className="divide-y divide-gray-800">
-          {members.map(member => (
-            <li key={member.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <Avatar name={member.displayName} url={member.avatarUrl} />
-                <div className="min-w-0">
-                  <div className={`text-sm font-medium truncate ${member.disabled ? 'text-gray-500 line-through' : ''}`}>
-                    {member.displayName}
-                    {member.isYou && <span className="ml-2 text-xs text-gray-400 no-underline">You</span>}
-                  </div>
-                  <div className="text-xs text-gray-500 truncate">
-                    {member.username ? `@${member.username} · ` : ''}
-                    {member.email} · {member.role === 'OWNER' ? 'Owner' : 'Member'}
-                    {member.disabled ? ' · Disabled' : ''}
-                  </div>
-                </div>
-              </div>
-              {!member.isYou && (
-                <div className="flex gap-2">
-                  <Button
-                    variant="secondary"
-                    small
-                    onClick={() => update(member, { role: member.role === 'OWNER' ? 'MEMBER' : 'OWNER' })}
-                  >
-                    {member.role === 'OWNER' ? 'Make member' : 'Make owner'}
-                  </Button>
-                  <Button
-                    variant={member.disabled ? 'secondary' : 'danger'}
-                    small
-                    onClick={() => update(member, { disabled: !member.disabled })}
-                  >
-                    {member.disabled ? 'Enable' : 'Disable'}
-                  </Button>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      <p className="text-sm text-gray-400 mb-4">
+        Roles, what each person may do, and disabling accounts are on the Users page.
+      </p>
+      <Link
+        href="/users"
+        className="inline-flex items-center h-9 px-3 rounded-lg bg-gray-800 hover:bg-gray-700 text-sm font-semibold"
+      >
+        Open Users
+      </Link>
     </Card>
   );
 }

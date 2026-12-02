@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireOwner } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { jsonError, readJsonObject } from '@/lib/http';
-import { MemberError, setDisabled, setRole } from '@/lib/users';
+import { isPermissionKey } from '@/lib/permissions';
+import { MemberError, setDisabled, setPermission, setRole } from '@/lib/users';
 
-// PATCH { role?: 'OWNER' | 'MEMBER', disabled?: boolean }. Owners only; the
-// rules (last owner, disabling yourself) live in lib/users.ts.
+// PATCH { role?: 'OWNER' | 'MEMBER', disabled?: boolean, permissions?: { <key>: boolean } }.
+// Needs "can configure users"; who may change what on whom is decided in
+// lib/users.ts and lib/permissions.ts (roles are owners-only).
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await requireOwner();
+  const auth = await requirePermission('manageUsers');
   if (auth instanceof NextResponse) return auth;
 
   const { id } = await params;
@@ -19,6 +21,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
     if (typeof body.disabled === 'boolean') {
       await setDisabled(auth.user, id, body.disabled);
+    }
+    if (body.permissions && typeof body.permissions === 'object') {
+      for (const [key, granted] of Object.entries(body.permissions as Record<string, unknown>)) {
+        if (!isPermissionKey(key) || typeof granted !== 'boolean') {
+          return jsonError('Unknown permission');
+        }
+        await setPermission(auth.user, id, key, granted);
+      }
     }
   } catch (error) {
     if (error instanceof MemberError) {

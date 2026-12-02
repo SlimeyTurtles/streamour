@@ -3,6 +3,7 @@
 import { useCallback, useState } from 'react';
 import { useLoad } from './use-load';
 import { api } from './api-client';
+import type { PermissionSet } from './permissions';
 
 export interface Me {
   id: string;
@@ -14,6 +15,7 @@ export interface Me {
   role: 'OWNER' | 'MEMBER';
   hasPassword: boolean;
   shareActivity: boolean;
+  permissions: PermissionSet;
 }
 
 /** The signed-in account. `me` is null until it has loaded. */

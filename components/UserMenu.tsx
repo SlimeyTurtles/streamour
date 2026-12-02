@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Avatar from './Avatar';
+import type { PermissionSet } from '@/lib/permissions';
 
 /** What the menu needs to know about the signed-in person. */
 export interface MenuUser {
@@ -11,6 +12,7 @@ export interface MenuUser {
   email?: string;
   avatarUrl: string | null;
   role: 'OWNER' | 'MEMBER';
+  permissions: PermissionSet;
 }
 
 /** The avatar in the header and the menu behind it. */
@@ -48,6 +50,7 @@ export default function UserMenu({ me }: { me: MenuUser | null }) {
   const items: { href: string; label: string }[] = [
     ...(me.username ? [{ href: `/u/${me.username}`, label: 'Your profile' }] : []),
     { href: '/settings', label: 'Settings' },
+    ...(me.permissions.manageUsers ? [{ href: '/users', label: 'Users' }] : []),
     ...(me.role === 'OWNER' ? [{ href: '/admin', label: 'Admin' }] : []),
   ];
 

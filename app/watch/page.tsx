@@ -84,6 +84,8 @@ function WatchPageContent() {
   const [subtitleChoice, setSubtitleChoice] = useState<string | null>(null);
   const [preferredLanguages, setPreferredLanguages] = useState<{ audio?: string; subtitle?: string }>({});
   const [startingParty, setStartingParty] = useState(false);
+  // Hidden for accounts that may not start watch parties.
+  const [canParty, setCanParty] = useState(false);
 
   const audioTrack = validAudio(
     tracks.audio,
@@ -272,6 +274,12 @@ function WatchPageContent() {
   // Load the user's player settings (volume, subtitle position and sync)
   useEffect(() => {
     let cancelled = false;
+    fetch('/api/me')
+      .then(response => (response.ok ? response.json() : null))
+      .then(data => {
+        if (!cancelled && data?.user?.permissions?.createParties) setCanParty(true);
+      })
+      .catch(() => {});
     fetchSettings().then(settings => {
       if (cancelled) return;
       if (settings.subtitlePosition) {
@@ -813,6 +821,7 @@ function WatchPageContent() {
               </video>
 
           {/* Open this episode as a watch party, straight from the video */}
+          {canParty && (
           <button
             onClick={startParty}
             disabled={startingParty}
@@ -823,6 +832,7 @@ function WatchPageContent() {
             <span className="hidden sm:inline">{startingParty ? 'Opening room…' : 'Watch together'}</span>
             <span className="sr-only sm:hidden">Watch together</span>
           </button>
+          )}
 
           {/* First-time conversion progress */}
           {hlsLoading && (

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireSession } from '@/lib/auth';
+import { requirePermission, requireSession } from '@/lib/auth';
 import { jsonError, readJsonObject } from '@/lib/http';
 import { createParty, listPartiesFor, PartyError } from '@/lib/party';
 import { recordAttempt, retryAfterSeconds, tooManyRequests, type RateLimitRule } from '@/lib/rate-limit';
@@ -13,9 +13,10 @@ export async function GET() {
   return NextResponse.json({ parties: await listPartiesFor(auth.user.id) });
 }
 
-// POST { episodeKey }: start a watch party on an episode. Accounts only.
+// POST { episodeKey }: start a watch party on an episode. Needs "can create
+// watch parties" (on by default); joining someone else's room does not.
 export async function POST(request: NextRequest) {
-  const auth = await requireSession();
+  const auth = await requirePermission('createParties');
   if (auth instanceof NextResponse) return auth;
 
   const body = await readJsonObject(request);

@@ -1,13 +1,15 @@
-// Members and roles. Two roles (OWNER, MEMBER) plus a disabled state.
+// Members and roles. Two roles (OWNER, MEMBER), a disabled state, and the
+// permissions of lib/permissions.ts.
 //
 // The rules live in the pure functions at the top so they can be tested
 // without a database; setRole() and setDisabled() apply them.
 
 import type { Role, User } from '@prisma/client';
 import { db } from './db';
+import { fieldOf, permissionChangeError, type PermissionKey } from './permissions';
 
-type Actor = Pick<User, 'id' | 'role'>;
-type Target = Pick<User, 'id' | 'role' | 'disabledAt'>;
+type Actor = Pick<User, 'id' | 'role'> & { canManageUsers?: boolean };
+type Target = Pick<User, 'id' | 'role' | 'disabledAt'> & { canManageUsers?: boolean };
 
 /**
  * Why `actor` may not change `target`'s role to `newRole`, or null if they
@@ -40,7 +42,14 @@ export function disableError(
   enabledOwnerCount: number
 ): string | null {
   if (actor.role !== 'OWNER') {
-    return 'Only owners can disable accounts';
+    // Someone who can configure users may disable and re-enable ordinary
+    // members, but not owners or other people who can configure users.
+    if (!actor.canManageUsers) {
+      return "You can't disable accounts";
+    }
+    if (target.role === 'OWNER' || target.canManageUsers) {
+      return 'Only owners can disable this account';
+    }
   }
   if (!disabled) {
     return null;
@@ -110,4 +119,22 @@ export async function setDisabled(actor: Actor, targetId: string, disabled: bool
     },
     { isolationLevel: 'Serializable' }
   );
+}
+
+/** Grants or removes one permission. Throws MemberError if the rules forbid it. */
+export async function setPermission(
+  actor: User,
+  targetId: string,
+  key: PermissionKey,
+  granted: boolean
+): Promise<void> {
+  const target = await db.user.findUnique({ where: { id: targetId } });
+  if (!target) {
+    throw new MemberError('No such user');
+  }
+  const error = permissionChangeError(actor, target, key);
+  if (error) {
+    throw new MemberError(error);
+  }
+  await db.user.update({ where: { id: targetId }, data: { [fieldOf(key)]: granted } });
 }

@@ -71,7 +71,11 @@ export default async function PartiesPage() {
 
       <section className="mt-8">
         <h2 className="text-lg font-bold mb-3">Start a room</h2>
-        {startable.length === 0 ? (
+        {!menu.permissions.createParties ? (
+          <p className="text-gray-400 text-sm">
+            You can join rooms other people open, but your account can&apos;t start one.
+          </p>
+        ) : startable.length === 0 ? (
           <p className="text-gray-400 text-sm">There is nothing in the library to watch yet.</p>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

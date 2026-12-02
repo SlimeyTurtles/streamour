@@ -29,11 +29,14 @@ export default function ShowEpisodes({
   seasonName,
   episodes,
   initialSocial,
+  canParty,
 }: {
   showName: string;
   seasonName: string;
   episodes: EpisodeRow[];
   initialSocial: ShowSocial;
+  /** Whether the viewer may start watch parties. */
+  canParty: boolean;
 }) {
   const { social, rate, setCommentCount } = useShowSocial(showName, initialSocial);
   const [discussion, setDiscussion] = useState<{ targetKey: string; title: string; subtitle?: string } | null>(null);
@@ -117,7 +120,9 @@ export default function ShowEpisodes({
                 />
               </div>
             </div>
-            <StartPartyButton episodeKey={episode.episodeKey} label="" size="icon" className="shrink-0" />
+            {canParty && (
+              <StartPartyButton episodeKey={episode.episodeKey} label="" size="icon" className="shrink-0" />
+            )}
           </li>
         ))}
       </ol>

@@ -56,7 +56,17 @@ describe('disableError', () => {
   });
 
   it('refuses members', () => {
-    expect(disableError(member, owner, true, 2)).toMatch(/Only owners/);
-    expect(disableError(member, member, false, 1)).toMatch(/Only owners/);
+    expect(disableError(member, owner, true, 2)).toMatch(/can't disable/);
+    expect(disableError(member, member, false, 1)).toMatch(/can't disable/);
+  });
+
+  it('lets someone who can configure users disable ordinary members only', () => {
+    const manager = { ...member, id: 'm2', canManageUsers: true };
+    const manager2 = { ...member, id: 'm3', canManageUsers: true };
+    expect(disableError(manager, member, true, 1)).toBeNull();
+    expect(disableError(manager, { ...member, disabledAt: new Date() }, false, 1)).toBeNull();
+    expect(disableError(manager, owner, true, 2)).toMatch(/Only owners/);
+    expect(disableError(manager, manager2, true, 1)).toMatch(/Only owners/);
+    expect(disableError(manager, manager, true, 1)).not.toBeNull();
   });
 });

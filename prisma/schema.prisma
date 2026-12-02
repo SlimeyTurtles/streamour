@@ -35,6 +35,12 @@ model User {
   disabledAt      DateTime? @map("disabled_at")
   // Friends see which shows this person is watching or has watched.
   shareActivity   Boolean   @default(true) @map("share_activity")
+  // What this person may do (lib/permissions.ts). Owners may do everything,
+  // whatever these say.
+  canManageUsers   Boolean  @default(false) @map("can_manage_users")
+  canDownload      Boolean  @default(false) @map("can_download")
+  canUpload        Boolean  @default(false) @map("can_upload")
+  canCreateParties Boolean  @default(true) @map("can_create_parties")
   createdAt       DateTime  @default(now()) @map("created_at")
 
   sessions       Session[]

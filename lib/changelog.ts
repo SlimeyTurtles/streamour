@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 // Newest first. The first entry's version is the current site version.
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.1.0',
+    date: '2026-12-02',
+    title: 'Permissions',
+    changes: {
+      added: [
+        'A Users page where each person gets switches for what they may do: create watch parties (on for everyone to start with), download new shows, upload shows, and configure users',
+        'People who can configure users can open the Users page, change what members may do, and disable or re-enable members',
+      ],
+      changed: [
+        'Roles and disabling accounts moved from the Admin page to the Users page',
+        'The Watch together buttons are hidden for accounts that may not start watch parties; joining a room still works',
+      ],
+    },
+  },
+  {
     version: '2.0.0',
     date: '2026-12-02',
     title: 'A new Streamour',

@@ -26,7 +26,7 @@ function timeLeft(item: ContinueItem): string {
 }
 
 /** The thing to do first: pick up where you stopped. */
-function Hero({ item }: { item: ContinueItem }) {
+function Hero({ item, canParty }: { item: ContinueItem; canParty: boolean }) {
   return (
     <section aria-label="Continue watching" className="rounded-2xl overflow-hidden bg-gray-900 ring-1 ring-gray-800 md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       <Link href={item.href} className="relative block aspect-video bg-gray-800 group" aria-label={`Resume ${item.showName}, ${item.episodeName}`}>
@@ -72,7 +72,7 @@ function Hero({ item }: { item: ContinueItem }) {
           >
             <PlayIcon /> Resume
           </Link>
-          {item.episodeKey && <StartPartyButton episodeKey={item.episodeKey} />}
+          {canParty && item.episodeKey && <StartPartyButton episodeKey={item.episodeKey} />}
           <Link
             href={`/show/${item.showId}`}
             prefetch={false}
@@ -132,7 +132,7 @@ export default async function Home() {
   return (
     <AppShell me={menu}>
       {home.hero ? (
-        <Hero item={home.hero} />
+        <Hero item={home.hero} canParty={menu.permissions.createParties} />
       ) : (
         <section className="rounded-2xl bg-gray-900 ring-1 ring-gray-800 p-6 sm:p-8">
           <h1 className="text-2xl sm:text-3xl font-extrabold">

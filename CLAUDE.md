@@ -40,7 +40,8 @@ streamour/
 │   ├── login/page.tsx            # Sign in (username or email + password; household password while it lasts)
 │   ├── invite/[token]/page.tsx   # Create an account from an invite link
 │   ├── settings/page.tsx         # Profile, picture, password, signed-in devices
-│   ├── admin/page.tsx            # Owners: invites and members
+│   ├── admin/page.tsx            # Owners: invites and categories
+│   ├── users/page.tsx            # People with "can configure users": roles, permissions, disabling
 │   ├── friends/page.tsx          # Friends, requests, find people
 │   ├── u/[username]/page.tsx     # A member's profile: ratings and comments
 │   ├── party/page.tsx            # Your open watch parties
@@ -81,7 +82,8 @@ streamour/
 │   ├── episode-key.ts            # Episode key = media-relative path; shared by browser and server
 │   ├── watch-state.ts            # Server: progress, continue-watching, player settings, legacy import
 │   ├── me-client.ts              # Browser: calls /api/me/*; the pages use this, never localStorage
-│   ├── users.ts                  # Roles and disabling: the rules (pure, tested) and setRole()/setDisabled()
+│   ├── users.ts                  # Roles and disabling: the rules (pure, tested) and setRole()/setDisabled()/setPermission()
+│   ├── permissions.ts            # The permissions (pure, tested): hasPermission(), who may change whose
 │   ├── rate-limit.ts             # In-memory attempt counters for sign-in/code endpoints (429 + Retry-After)
 │   ├── mail.ts                   # sendMail() over a provider (log | resend)
 │   └── mail-templates.ts         # invite, verify email, code, new sign-in
@@ -162,6 +164,14 @@ in and its sessions are revoked). Owner-only routes call `requireOwner()` from
 `lib/users.ts`, which refuses to demote or disable the last owner or to disable
 yourself.
 
+Permissions (`lib/permissions.ts`): four switches per person, stored as columns on
+`users`: `manageUsers`, `download`, `upload` (all off by default) and `createParties`
+(on by default). Owners always have all of them. **A route behind a permission starts
+with `requirePermission('<key>')`** (`lib/auth.ts`); server pages read
+`menu.permissions` from `requireViewer()`, client pages `me.permissions` from `useMe()`.
+Never check the columns directly. Permissions are granted on `/users`: nobody changes
+their own or an owner's, and only owners grant `manageUsers`.
+
 Other people only ever see a user through `toPublicUser()` (`lib/profile.ts`): never
 return a `User` row, or an email address, from a route someone else can call. Passwords
 are hashed with scrypt (`lib/password.ts`). Profile pictures are stored in Postgres
@@ -239,7 +249,7 @@ kept. Restore with `tools/restore-db.sh`; runbook on the wiki's Home Server page
 | `/api/auth/login` | POST | Login with `{ identifier, password }` (or just `{ password }` for the household password) |
 | `/api/auth/invite/[token]` | GET/POST | Public: check an invite; accept it with `{ username, email, password }` |
 | `/api/admin/invites` | GET/POST, DELETE `/[id]` | Owner: list, create, revoke invites |
-| `/api/admin/members` | GET, PATCH `/[id]` | Owner: list members, change role, disable |
+| `/api/admin/members` | GET, PATCH `/[id]` | Needs `manageUsers`: list people; change permissions, disable; role changes are owner-only |
 | `/api/me` | GET/PATCH | Your account; edit display name, username, email |
 | `/api/me/password`, `/api/me/avatar`, `/api/me/sessions` | | Change password, set/remove picture, list/revoke devices |
 | `/api/avatar/[userId]` | GET | A profile picture |
