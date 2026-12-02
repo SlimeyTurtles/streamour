@@ -50,6 +50,7 @@ export default function UserMenu({ me }: { me: MenuUser | null }) {
   const items: { href: string; label: string }[] = [
     ...(me.username ? [{ href: `/u/${me.username}`, label: 'Your profile' }] : []),
     { href: '/settings', label: 'Settings' },
+    ...(me.permissions.download ? [{ href: '/downloads', label: 'Downloads' }] : []),
     ...(me.permissions.manageUsers ? [{ href: '/users', label: 'Users' }] : []),
     ...(me.role === 'OWNER' ? [{ href: '/admin', label: 'Admin' }] : []),
   ];

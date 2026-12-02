@@ -1,0 +1,26 @@
+# Adds the Downloads page's connections to the app: the torrent client and the
+# search service from downloads/docker-compose.yml, over a private network.
+#
+# Production picks this file up through COMPOSE_FILE in the server's .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.downloads.yml
+# Staging adds it when that line is present (see deploy-staging.yml).
+# Without this file the app runs as before and the Downloads page says so.
+services:
+  streamour:
+    environment:
+      - QBITTORRENT_URL=${QBITTORRENT_URL:-http://downloads:3006}
+      - PROWLARR_URL=${PROWLARR_URL:-http://downloads:9696}
+      - PROWLARR_API_KEY=${PROWLARR_API_KEY:?PROWLARR_API_KEY is required (Prowlarr > Settings > General)}
+      # The media folder as the torrent client sees it.
+      - DOWNLOADS_MEDIA_ROOT=${DOWNLOADS_MEDIA_ROOT:-/media}
+    networks:
+      default:
+      downloads:
+        # The torrent client skips its login only for 172.31.250.8/29, so the
+        # app needs a fixed address in that range (staging uses .11).
+        ipv4_address: ${DOWNLOADS_LINK_IP:-172.31.250.10}
+
+networks:
+  downloads:
+    name: streamour-downloads-link
+    external: true

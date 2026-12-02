@@ -49,6 +49,7 @@ streamour/
 │   ├── show/[id]/page.tsx        # Show: actions, friends on it, season tabs, episodes (server-rendered)
 │   ├── browse/page.tsx           # Search, categories, sorting (server-rendered; works without script)
 │   ├── list/page.tsx             # My list
+│   ├── downloads/page.tsx        # Search and download shows (needs the `download` permission)
 │   ├── watch/page.tsx            # Video player with progress tracking
 │   ├── layout.tsx, globals.css   # Root layout; design tokens
 │   ├── loading.tsx               # Skeleton shown while a page's data loads
@@ -83,6 +84,8 @@ streamour/
 │   ├── watch-state.ts            # Server: progress, continue-watching, player settings, legacy import
 │   ├── me-client.ts              # Browser: calls /api/me/*; the pages use this, never localStorage
 │   ├── users.ts                  # Roles and disabling: the rules (pure, tested) and setRole()/setDisabled()/setPermission()
+│   ├── downloads.ts, download-rules.ts  # Downloads: search results, starting and following torrents; the rules (pure, tested)
+│   ├── prowlarr.ts, qbittorrent.ts      # Clients for the search service and the torrent client
 │   ├── permissions.ts            # The permissions (pure, tested): hasPermission(), who may change whose
 │   ├── rate-limit.ts             # In-memory attempt counters for sign-in/code endpoints (429 + Retry-After)
 │   ├── mail.ts                   # sendMail() over a provider (log | resend)
@@ -269,6 +272,8 @@ kept. Restore with `tools/restore-db.sh`; runbook on the wiki's Home Server page
 | `/api/img/[...path]?w=` | GET | A poster or thumbnail as a JPEG at 160, 320, 480 or 720 wide |
 | `/api/me/watchlist`, `/api/me/recommendations` | PUT | `{ showName, saved }` / `{ showName, recommended }` |
 | `/api/admin/categories` | GET/PUT | Owner: shows with their categories; replace a show's categories |
+| `/api/downloads/search?q=` | GET | Needs `download`: search the indexers (results carry an id, never a link) |
+| `/api/downloads` | GET/POST, DELETE `/[id]` | Needs `download`: list; start `{ resultId, showName, season }`; cancel or clear |
 | `/api/hls/[...path]` | GET | `<video>/master.m3u8`, `playlist.m3u8`, `segmentNNN.ts`, `a<N>/...` (audio track N), `progress` |
 | `/api/tracks/[...path]` | GET | Audio tracks and subtitles of an episode |
 | `/api/party` | GET/POST | Your open rooms; start one with `{ episodeKey }` |
@@ -320,14 +325,29 @@ ever deploy production from `main`. Say in the final summary what was deployed.
 ## Downloads (torrents on the server)
 
 A separate compose project on the server, `~/streamour-downloads` (source:
-`downloads/docker-compose.yml`; not part of the app deploy): qBittorrent inside a
-Gluetun container connected to Mullvad over WireGuard. Only that container uses the
-VPN, and qBittorrent is offline when the tunnel is down. Web UI: `http://192.168.68.64:3006`
-(LAN only). Finished downloads are saved into the media folder; unfinished ones stay in
-`/mnt/storage/torrents/incomplete`. It reads `MULLVAD_KEY`, `MULLVAD_ADDRESS` and
-`MEDIA_PATH` from `~/streamour/.env`. A download only appears on the site once it sits
-in `Show Name/Season N/`. Never install the Mullvad app on the host: it would route
-every app on the server through the VPN.
+`downloads/docker-compose.yml`; not part of the app deploy): a Gluetun container
+connected to Mullvad over WireGuard, with qBittorrent (torrent client, UI on :3006) and
+Prowlarr (torrent search, UI on :3007) inside its network. Only those use the VPN, and
+they are offline when the tunnel is down. Never install the Mullvad app on the host: it
+would route every app on the server through the VPN.
+
+The **Downloads page** (`/downloads`, permission `download`) drives both:
+`lib/prowlarr.ts` searches, `lib/qbittorrent.ts` adds the torrent with save path
+`/media/<Show>/Season <N>`, and `lib/downloads.ts` "tidies" each torrent once its file
+list is known (skips everything that is not video or subtitles, moves nested files up),
+because the library only reads files directly in a season folder. The app itself never
+writes to the media folder; qBittorrent does. Who asked for what is in the `downloads`
+table; the torrent is tagged `streamour-<id>`.
+
+- The app reaches both services as `downloads` on the private Docker network
+  `streamour-downloads-link` (`docker-compose.downloads.yml`, switched on by
+  `COMPOSE_FILE` in the server's `.env`). qBittorrent skips its login only for
+  `172.31.250.8/29` on that network, so the app has a fixed address there.
+- Search results are kept on the server and sent to the browser with an id only:
+  Prowlarr's links contain its API key.
+- Indexers are added by Avinh in Prowlarr's UI. Don't add indexers yourself (the
+  Internet Archive one is there for testing with public-domain files).
+- Show names from the browser go through `showFolderError()` before they become a path.
 
 ## Commands
 
