@@ -37,6 +37,13 @@ services:
       retries: 6
     ports:
       - "3006:3006" # qBittorrent web UI, LAN only (no public hostname)
+      - "3007:9696" # Prowlarr (torrent search) web UI, LAN only
+    networks:
+      default:
+      # Streamour reaches qBittorrent (:3006) and Prowlarr (:9696) here as "downloads".
+      link:
+        aliases:
+          - downloads
     restart: unless-stopped
 
   qbittorrent:
@@ -51,8 +58,32 @@ services:
       PGID: "1000"
       TZ: America/Los_Angeles
       WEBUI_PORT: "3006"
+      # Group-writable folders, so Streamour's Upload page can add to shows
+      # that were downloaded.
+      UMASK: "002"
     volumes:
       - ./qbittorrent:/config
       - ${MEDIA_PATH:?MEDIA_PATH is required}:/media
       - /mnt/storage/torrents/incomplete:/incomplete
     restart: unless-stopped
+
+  # Torrent search. Indexers are added in its web UI (http://<server>:3007).
+  prowlarr:
+    image: lscr.io/linuxserver/prowlarr:latest
+    container_name: streamour-downloads-prowlarr
+    network_mode: "service:vpn"
+    depends_on:
+      vpn:
+        condition: service_healthy
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: America/Los_Angeles
+    volumes:
+      - ./prowlarr:/config
+    restart: unless-stopped
+
+networks:
+  link:
+    name: streamour-downloads-link
+    external: true # docker network create --subnet 172.31.250.0/28 streamour-downloads-link

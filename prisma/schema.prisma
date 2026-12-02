@@ -35,6 +35,12 @@ model User {
   disabledAt      DateTime? @map("disabled_at")
   // Friends see which shows this person is watching or has watched.
   shareActivity   Boolean   @default(true) @map("share_activity")
+  // What this person may do (lib/permissions.ts). Owners may do everything,
+  // whatever these say.
+  canManageUsers   Boolean  @default(false) @map("can_manage_users")
+  canDownload      Boolean  @default(false) @map("can_download")
+  canUpload        Boolean  @default(false) @map("can_upload")
+  canCreateParties Boolean  @default(true) @map("can_create_parties")
   createdAt       DateTime  @default(now()) @map("created_at")
 
   sessions       Session[]
@@ -52,6 +58,7 @@ model User {
   watchlist      WatchlistItem[]
   recommendations Recommendation[]
   partyMembers   PartyMember[]
+  downloads      Download[]
 
   @@map("users")
 }
@@ -334,4 +341,22 @@ model ShowCategory {
   @@id([showName, category])
   @@index([category])
   @@map("show_categories")
+}
+
+// A show download someone started from the Downloads page. The torrent itself
+// lives in the torrent client, tagged "streamour-<id>"; this row is who asked
+// for it and where it was meant to go.
+model Download {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  title     String
+  showName  String   @map("show_name")
+  season    Int
+  indexer   String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("downloads")
 }

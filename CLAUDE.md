@@ -40,7 +40,8 @@ streamour/
 │   ├── login/page.tsx            # Sign in (username or email + password; household password while it lasts)
 │   ├── invite/[token]/page.tsx   # Create an account from an invite link
 │   ├── settings/page.tsx         # Profile, picture, password, signed-in devices
-│   ├── admin/page.tsx            # Owners: invites and members
+│   ├── admin/page.tsx            # Owners: invites and categories
+│   ├── users/page.tsx            # People with "can configure users": roles, permissions, disabling
 │   ├── friends/page.tsx          # Friends, requests, find people
 │   ├── u/[username]/page.tsx     # A member's profile: ratings and comments
 │   ├── party/page.tsx            # Your open watch parties
@@ -48,6 +49,8 @@ streamour/
 │   ├── show/[id]/page.tsx        # Show: actions, friends on it, season tabs, episodes (server-rendered)
 │   ├── browse/page.tsx           # Search, categories, sorting (server-rendered; works without script)
 │   ├── list/page.tsx             # My list
+│   ├── upload/page.tsx           # Upload episode files from the browser (needs the `upload` permission)
+│   ├── downloads/page.tsx        # Search and download shows (needs the `download` permission)
 │   ├── watch/page.tsx            # Video player with progress tracking
 │   ├── layout.tsx, globals.css   # Root layout; design tokens
 │   ├── loading.tsx               # Skeleton shown while a page's data loads
@@ -81,7 +84,11 @@ streamour/
 │   ├── episode-key.ts            # Episode key = media-relative path; shared by browser and server
 │   ├── watch-state.ts            # Server: progress, continue-watching, player settings, legacy import
 │   ├── me-client.ts              # Browser: calls /api/me/*; the pages use this, never localStorage
-│   ├── users.ts                  # Roles and disabling: the rules (pure, tested) and setRole()/setDisabled()
+│   ├── users.ts                  # Roles and disabling: the rules (pure, tested) and setRole()/setDisabled()/setPermission()
+│   ├── downloads.ts, download-rules.ts  # Downloads: search results, starting and following torrents; the rules (pure, tested)
+│   ├── prowlarr.ts, qbittorrent.ts      # Clients for the search service and the torrent client
+│   ├── uploads.ts, upload-rules.ts      # Chunked uploads into a season folder; the rules (pure, tested)
+│   ├── permissions.ts            # The permissions (pure, tested): hasPermission(), who may change whose
 │   ├── rate-limit.ts             # In-memory attempt counters for sign-in/code endpoints (429 + Retry-After)
 │   ├── mail.ts                   # sendMail() over a provider (log | resend)
 │   └── mail-templates.ts         # invite, verify email, code, new sign-in
@@ -162,6 +169,14 @@ in and its sessions are revoked). Owner-only routes call `requireOwner()` from
 `lib/users.ts`, which refuses to demote or disable the last owner or to disable
 yourself.
 
+Permissions (`lib/permissions.ts`): four switches per person, stored as columns on
+`users`: `manageUsers`, `download`, `upload` (all off by default) and `createParties`
+(on by default). Owners always have all of them. **A route behind a permission starts
+with `requirePermission('<key>')`** (`lib/auth.ts`); server pages read
+`menu.permissions` from `requireViewer()`, client pages `me.permissions` from `useMe()`.
+Never check the columns directly. Permissions are granted on `/users`: nobody changes
+their own or an owner's, and only owners grant `manageUsers`.
+
 Other people only ever see a user through `toPublicUser()` (`lib/profile.ts`): never
 return a `User` row, or an email address, from a route someone else can call. Passwords
 are hashed with scrypt (`lib/password.ts`). Profile pictures are stored in Postgres
@@ -212,12 +227,20 @@ The site must stay fast on slow devices and thin connections. Rules that keep it
 
 ## Generated files (cache)
 
-The media folder is read-only in production. Never write next to source files:
+The media folder is read-only in production (`/media`). Never write next to source files:
 generated HLS, thumbnails and resized images (`img/<width>/...`) go under `CACHE_DIR` (`/cache` in Docker, `./.cache` in
 dev), mirrored by media path (`hls/<Show>/<Season>/<file>.mkv/`,
 `thumbnails/<Show>/...`); use the helpers in `lib/cache.ts`. Readers check the cache
 first, then fall back to legacy `<file>.mkv.hls/` folders next to the source. Any route
 that turns URL segments into a media path must use `resolveMediaPath()`.
+
+**The one exception is `lib/uploads.ts`** (the Upload page): it writes through
+`UPLOAD_DIR`, the same folder mounted a second time, writable
+(`docker-compose.uploads.yml`, switched on by `COMPOSE_FILE` in the server's `.env`).
+A file is assembled in `<UPLOAD_DIR>/.uploads/<id>.part` and hard-linked into
+`Show/Season N/` only when complete, so nothing is ever replaced and the library never
+shows half a file. No other code may use `UPLOAD_DIR`. Chunks are at most 8 MB; nginx
+for streamour.net allows 16 MB bodies.
 
 ## Database
 
@@ -239,7 +262,7 @@ kept. Restore with `tools/restore-db.sh`; runbook on the wiki's Home Server page
 | `/api/auth/login` | POST | Login with `{ identifier, password }` (or just `{ password }` for the household password) |
 | `/api/auth/invite/[token]` | GET/POST | Public: check an invite; accept it with `{ username, email, password }` |
 | `/api/admin/invites` | GET/POST, DELETE `/[id]` | Owner: list, create, revoke invites |
-| `/api/admin/members` | GET, PATCH `/[id]` | Owner: list members, change role, disable |
+| `/api/admin/members` | GET, PATCH `/[id]` | Needs `manageUsers`: list people; change permissions, disable; role changes are owner-only |
 | `/api/me` | GET/PATCH | Your account; edit display name, username, email |
 | `/api/me/password`, `/api/me/avatar`, `/api/me/sessions` | | Change password, set/remove picture, list/revoke devices |
 | `/api/avatar/[userId]` | GET | A profile picture |
@@ -259,6 +282,10 @@ kept. Restore with `tools/restore-db.sh`; runbook on the wiki's Home Server page
 | `/api/img/[...path]?w=` | GET | A poster or thumbnail as a JPEG at 160, 320, 480 or 720 wide |
 | `/api/me/watchlist`, `/api/me/recommendations` | PUT | `{ showName, saved }` / `{ showName, recommended }` |
 | `/api/admin/categories` | GET/PUT | Owner: shows with their categories; replace a show's categories |
+| `/api/downloads/search?q=` | GET | Needs `download`: search the indexers (results carry an id, never a link) |
+| `/api/downloads` | GET/POST, DELETE `/[id]` | Needs `download`: list; start `{ resultId, showName, season }`; cancel or clear |
+| `/api/uploads` | POST | Needs `upload`: open an upload `{ showName, season, fileName, size }` |
+| `/api/uploads/[id]` | GET/PUT/POST/DELETE | Bytes received; next chunk (`?offset=`, raw body); finish; cancel |
 | `/api/hls/[...path]` | GET | `<video>/master.m3u8`, `playlist.m3u8`, `segmentNNN.ts`, `a<N>/...` (audio track N), `progress` |
 | `/api/tracks/[...path]` | GET | Audio tracks and subtitles of an episode |
 | `/api/party` | GET/POST | Your open rooms; start one with `{ episodeKey }` |
@@ -310,14 +337,29 @@ ever deploy production from `main`. Say in the final summary what was deployed.
 ## Downloads (torrents on the server)
 
 A separate compose project on the server, `~/streamour-downloads` (source:
-`downloads/docker-compose.yml`; not part of the app deploy): qBittorrent inside a
-Gluetun container connected to Mullvad over WireGuard. Only that container uses the
-VPN, and qBittorrent is offline when the tunnel is down. Web UI: `http://192.168.68.64:3006`
-(LAN only). Finished downloads are saved into the media folder; unfinished ones stay in
-`/mnt/storage/torrents/incomplete`. It reads `MULLVAD_KEY`, `MULLVAD_ADDRESS` and
-`MEDIA_PATH` from `~/streamour/.env`. A download only appears on the site once it sits
-in `Show Name/Season N/`. Never install the Mullvad app on the host: it would route
-every app on the server through the VPN.
+`downloads/docker-compose.yml`; not part of the app deploy): a Gluetun container
+connected to Mullvad over WireGuard, with qBittorrent (torrent client, UI on :3006) and
+Prowlarr (torrent search, UI on :3007) inside its network. Only those use the VPN, and
+they are offline when the tunnel is down. Never install the Mullvad app on the host: it
+would route every app on the server through the VPN.
+
+The **Downloads page** (`/downloads`, permission `download`) drives both:
+`lib/prowlarr.ts` searches, `lib/qbittorrent.ts` adds the torrent with save path
+`/media/<Show>/Season <N>`, and `lib/downloads.ts` "tidies" each torrent once its file
+list is known (skips everything that is not video or subtitles, moves nested files up),
+because the library only reads files directly in a season folder. The app itself never
+writes to the media folder; qBittorrent does. Who asked for what is in the `downloads`
+table; the torrent is tagged `streamour-<id>`.
+
+- The app reaches both services as `downloads` on the private Docker network
+  `streamour-downloads-link` (`docker-compose.downloads.yml`, switched on by
+  `COMPOSE_FILE` in the server's `.env`). qBittorrent skips its login only for
+  `172.31.250.8/29` on that network, so the app has a fixed address there.
+- Search results are kept on the server and sent to the browser with an id only:
+  Prowlarr's links contain its API key.
+- Indexers are added by Avinh in Prowlarr's UI. Don't add indexers yourself (the
+  Internet Archive one is there for testing with public-domain files).
+- Show names from the browser go through `showFolderError()` before they become a path.
 
 ## Commands
 

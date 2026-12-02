@@ -4,6 +4,7 @@ import { requireSession } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { jsonError, readJsonObject } from '@/lib/http';
 import { avatarUrl } from '@/lib/profile';
+import { permissionsOf } from '@/lib/permissions';
 import {
   displayNameError,
   emailError,
@@ -28,6 +29,7 @@ export async function GET() {
       role: user.role,
       hasPassword: user.passwordHash !== null,
       shareActivity: user.shareActivity,
+      permissions: permissionsOf(user),
     },
   });
 }

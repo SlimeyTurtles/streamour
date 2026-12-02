@@ -126,7 +126,7 @@ export default async function ShowPage({
               >
                 <PlayIcon /> {resuming ? 'Resume' : 'Play'}
               </Link>
-              {current.episodeKey && <StartPartyButton episodeKey={current.episodeKey} />}
+              {menu.permissions.createParties && current.episodeKey && <StartPartyButton episodeKey={current.episodeKey} />}
               <ListButton showName={show.name} initial={card.inList} />
               <RecommendButton showName={show.name} initial={recommended.includes(show.name)} />
             </div>
@@ -182,6 +182,7 @@ export default async function ShowPage({
             showName={show.name}
             seasonName={season.name}
             episodes={episodes}
+            canParty={menu.permissions.createParties}
             initialSocial={social}
           />
         </section>

@@ -12,6 +12,44 @@ export interface ChangelogEntry {
 // Newest first. The first entry's version is the current site version.
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.3.0',
+    date: '2026-12-02',
+    title: 'Upload episodes',
+    changes: {
+      added: [
+        'An Upload page (in the account menu) for people who may upload shows: pick a show and season, choose video, subtitle and picture files from your computer, and they are added to the library',
+        'Large files are sent in pieces, so a dropped connection continues where it stopped; existing files are never replaced',
+      ],
+    },
+  },
+  {
+    version: '2.2.0',
+    date: '2026-12-02',
+    title: 'Download shows from Streamour',
+    changes: {
+      added: [
+        'A Downloads page (in the account menu) for people who may download new shows: search, pick a result, say which show and season it is, and it downloads on the server straight into the library',
+        'Running downloads show their progress, speed, time left and who asked for them; an unfinished download can be cancelled',
+        'Only video and subtitle files are downloaded, and they are placed directly in the season so the episodes show up on their own',
+      ],
+    },
+  },
+  {
+    version: '2.1.0',
+    date: '2026-12-02',
+    title: 'Permissions',
+    changes: {
+      added: [
+        'A Users page where each person gets switches for what they may do: create watch parties (on for everyone to start with), download new shows, upload shows, and configure users',
+        'People who can configure users can open the Users page, change what members may do, and disable or re-enable members',
+      ],
+      changed: [
+        'Roles and disabling accounts moved from the Admin page to the Users page',
+        'The Watch together buttons are hidden for accounts that may not start watch parties; joining a room still works',
+      ],
+    },
+  },
+  {
     version: '2.0.0',
     date: '2026-12-02',
     title: 'A new Streamour',

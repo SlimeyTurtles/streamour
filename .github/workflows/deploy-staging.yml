@@ -79,9 +79,16 @@ jobs:
       - name: Build + start staging
         working-directory: ${{ env.DEPLOY_DIR }}
         run: |
-          docker compose -p "$PROJECT" \
-            -f docker-compose.yml -f docker-compose.staging.yml \
-            up -d --build
+          # Production opts into downloads and uploads with COMPOSE_FILE in
+          # its .env; staging (a copy of that .env) follows, on its own address.
+          files="-f docker-compose.yml -f docker-compose.staging.yml"
+          for extra in docker-compose.downloads.yml docker-compose.uploads.yml; do
+            if grep -q "^COMPOSE_FILE=.*$extra" .env; then
+              files="$files -f $extra"
+            fi
+          done
+          echo "COMPOSE_FILES=$files" >> "$GITHUB_ENV"
+          DOWNLOADS_LINK_IP=172.31.250.11 docker compose -p "$PROJECT" $files up -d --build
 
       - name: Smoke test
         working-directory: ${{ env.DEPLOY_DIR }}
@@ -93,10 +100,10 @@ jobs:
             [ "$code" = "200" ] && break
             sleep 2
           done
-          docker compose -p "$PROJECT" -f docker-compose.yml -f docker-compose.staging.yml ps
+          docker compose -p "$PROJECT" $COMPOSE_FILES ps
           echo "status: $code"
           if [ "$code" != "200" ]; then
-            docker compose -p "$PROJECT" -f docker-compose.yml -f docker-compose.staging.yml logs --tail 50 streamour
+            docker compose -p "$PROJECT" $COMPOSE_FILES logs --tail 50 streamour
             exit 1
           fi
 

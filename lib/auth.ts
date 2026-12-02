@@ -14,6 +14,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import type { Session, User } from '@prisma/client';
 import { db } from './db';
 
+import { hasPermission, type PermissionKey } from './permissions';
 export const SESSION_COOKIE = 'session';
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days idle
@@ -149,6 +150,21 @@ export async function requireOwner(): Promise<AuthSession | NextResponse> {
   }
   if (auth.user.role !== 'OWNER') {
     return NextResponse.json({ error: 'Owners only' }, { status: 403 });
+  }
+  return auth;
+}
+
+/**
+ * For routes behind a permission (lib/permissions.ts): the session, or the
+ * response to return as-is (401 when not signed in, 403 without the permission).
+ */
+export async function requirePermission(key: PermissionKey): Promise<AuthSession | NextResponse> {
+  const auth = await requireSession();
+  if (auth instanceof NextResponse) {
+    return auth;
+  }
+  if (!hasPermission(auth.user, key)) {
+    return NextResponse.json({ error: "You don't have permission to do that" }, { status: 403 });
   }
   return auth;
 }
