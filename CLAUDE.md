@@ -300,6 +300,13 @@ Trigger with `gh workflow run "Deploy production"` or `gh workflow run "Deploy s
 (add `--ref <branch>` to deploy a branch). Pushing to `main` does **not** deploy.
 See `.github/workflows/` and `docker-compose.staging.yml`.
 
+**Always ship to production.** Avinh's standing instruction (Dec 2026): work is not
+finished until it is live. After a PR is verified and merged, run
+`gh workflow run "Deploy production" --ref main` without asking, wait for the run, and
+check the live site (`/api/health`, the version on the server). Use staging first for
+anything touching playback, auth or migrations, and tear staging down afterwards. Only
+ever deploy production from `main`. Say in the final summary what was deployed.
+
 ## Commands
 
 ```bash
