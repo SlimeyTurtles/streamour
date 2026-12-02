@@ -38,6 +38,8 @@ export default function UserMenu({ me }: { me: Me | null }) {
   }
 
   const items: { href: string; label: string }[] = [
+    ...(me.username ? [{ href: `/u/${me.username}`, label: 'Your profile' }] : []),
+    { href: '/friends', label: 'Friends' },
     { href: '/settings', label: 'Settings' },
     ...(me.role === 'OWNER' ? [{ href: '/admin', label: 'Admin' }] : []),
   ];
