@@ -23,18 +23,30 @@ streamour/
 ├── app/
 │   ├── api/
 │   │   ├── auth/login/route.ts   # POST: login, DELETE: logout
+│   │   ├── auth/invite/[token]/  # Public: check an invite link, accept it (creates the account)
+│   │   ├── admin/                # Owner-only: invites, members
+│   │   ├── avatar/[userId]/      # Profile pictures (stored in the database)
 │   │   ├── health/route.ts       # GET: public liveness + DB check (deploy smoke tests)
-│   │   ├── me/                   # Signed-in user's watch state: progress, recently-played, settings, import-legacy
+│   │   ├── me/                   # Signed-in user: profile, password, avatar, sessions, watch state (progress, recently-played, settings)
 │   │   ├── media/[...path]/route.ts  # Serves media files with range requests
 │   │   ├── shows/route.ts        # GET: scans media folder, returns show list
 │   │   └── test-video/route.ts   # Test endpoint
-│   ├── login/page.tsx            # Password login page
+│   ├── login/page.tsx            # Sign in (username or email + password; household password while it lasts)
+│   ├── invite/[token]/page.tsx   # Create an account from an invite link
+│   ├── settings/page.tsx         # Profile, picture, password, signed-in devices
+│   ├── admin/page.tsx            # Owners: invites and members
 │   ├── show/[id]/page.tsx        # Show detail with season/episode selection
 │   ├── watch/page.tsx            # Video player with progress tracking
 │   ├── layout.tsx                # Root layout
 │   └── page.tsx                  # Home page with show grid + continue watching
+├── components/                   # Shared client components (Avatar, UserMenu, PageShell, ui.tsx form pieces)
 ├── lib/
 │   ├── changelog.ts              # Drives /updates
+│   ├── account-rules.ts          # Username/email/password rules (pure, shared by browser and server)
+│   ├── password.ts               # scrypt hashPassword()/verifyPassword()
+│   ├── invites.ts                # Create, list, revoke and accept invites
+│   ├── profile.ts                # toPublicUser(): the only shape of a user other people may see
+│   ├── api-client.ts             # Browser: api() JSON fetch helper for pages
 │   ├── auth.ts                   # Sessions: getSession(), requireSession(), createSession(), ensureOwner()
 │   ├── db.ts                     # Prisma client singleton (`import { db } from '@/lib/db'`)
 │   ├── media-path.ts             # getMediaDir(), resolveMediaPath(): URL segments → path inside the media folder
@@ -66,7 +78,8 @@ streamour/
 
 ## Key Features
 
-- **Authentication**: Per-user sessions (opaque token in an HttpOnly cookie, hash in the DB, 30 days sliding). For now the only way in is the shared `AUTH_PASSWORD`, which signs you in as the owner account
+- **Authentication**: Per-user sessions (opaque token in an HttpOnly cookie, hash in the DB, 30 days sliding). People sign in with a username or email and their own password; the shared `AUTH_PASSWORD` still signs in as the owner account while `LEGACY_PASSWORD_LOGIN` is on
+- **Accounts by invitation**: nobody can register on their own. An owner creates an invite at `/admin` (link, optionally emailed and bound to that address); the invitee opens `/invite/<token>` and picks a username, email and password
 - **Media Scanning**: Auto-discovers shows/seasons/episodes from folder structure
 - **Video Streaming**: MKV files transcoded/remuxed to MP4 on-the-fly via ffmpeg (HEVC/H.265 auto-transcoded to H.264 for browser compatibility)
 - **Subtitles**: Embedded MKV subtitles extracted on-the-fly (prefers English), falls back to external SRT files, with position (top/middle/bottom) and sync controls
@@ -116,6 +129,11 @@ in and its sessions are revoked). Owner-only routes call `requireOwner()` from
 `lib/users.ts`, which refuses to demote or disable the last owner or to disable
 yourself.
 
+Other people only ever see a user through `toPublicUser()` (`lib/profile.ts`): never
+return a `User` row, or an email address, from a route someone else can call. Passwords
+are hashed with scrypt (`lib/password.ts`). Profile pictures are stored in Postgres
+(`avatars`), resized by the browser before upload, and type-checked by their bytes.
+
 Email (`lib/mail.ts`): `MAIL_PROVIDER=log` (default; prints to the server log, and
 staging is pinned to it) or `resend` (needs `RESEND_API_KEY`, `MAIL_FROM`). `APP_URL`
 is the public base URL for links in emails. All outbound email goes through
@@ -147,7 +165,13 @@ kept. Restore with `tools/restore-db.sh`; runbook on the wiki's Home Server page
 
 | Route | Method | Description |
 |-------|--------|-------------|
-| `/api/auth/login` | POST | Login with `{ password }` |
+| `/api/auth/login` | POST | Login with `{ identifier, password }` (or just `{ password }` for the household password) |
+| `/api/auth/invite/[token]` | GET/POST | Public: check an invite; accept it with `{ username, email, password }` |
+| `/api/admin/invites` | GET/POST, DELETE `/[id]` | Owner: list, create, revoke invites |
+| `/api/admin/members` | GET, PATCH `/[id]` | Owner: list members, change role, disable |
+| `/api/me` | GET/PATCH | Your account; edit display name, username, email |
+| `/api/me/password`, `/api/me/avatar`, `/api/me/sessions` | | Change password, set/remove picture, list/revoke devices |
+| `/api/avatar/[userId]` | GET | A profile picture |
 | `/api/auth/login` | DELETE | Logout (revokes the session, clears cookie) |
 | `/api/shows` | GET | List all shows with seasons/episodes |
 | `/api/me/progress` | GET/PUT | Position in an episode (`?episode=<key>`); PUT at 95%+ clears it |

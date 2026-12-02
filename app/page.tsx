@@ -6,6 +6,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { currentVersion } from '@/lib/changelog';
 import { fetchRecentlyPlayed } from '@/lib/me-client';
+import { useMe } from '@/lib/use-me';
+import UserMenu from '@/components/UserMenu';
 
 interface Episode {
   name: string;
@@ -121,6 +123,7 @@ export default function Home() {
   const [shows, setShows] = useState<Show[]>([]);
   const [loading, setLoading] = useState(true);
   const [recentlyPlayed, setRecentlyPlayed] = useState<RecentlyPlayed[]>([]);
+  const { me } = useMe();
 
   useEffect(() => {
     fetchShows();
@@ -177,16 +180,6 @@ export default function Home() {
     router.push(`/watch?${params.toString()}`);
   };
 
-  const handleLogout = async () => {
-    try {
-      await fetch('/api/auth/login', { method: 'DELETE' });
-      router.push('/login');
-      router.refresh();
-    } catch (error) {
-      console.error('Error logging out:', error);
-    }
-  };
-
   if (loading) {
     return (
       <div className="min-h-screen bg-black text-white flex items-center justify-center">
@@ -210,12 +203,7 @@ export default function Home() {
           </div>
           <p className="text-gray-400 mt-2">Your personal streaming service</p>
         </div>
-        <button
-          onClick={handleLogout}
-          className="px-4 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg transition-colors text-sm"
-        >
-          Logout
-        </button>
+        <UserMenu me={me} />
       </header>
 
       <main className="px-8 py-8">
