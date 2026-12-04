@@ -89,3 +89,59 @@ export const ArrowLeftIcon = (p: Props) => (
     <path d="M15 5l-7 7 7 7" />
   </Icon>
 );
+export const DownloadIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M12 4v11M7 10.500l5 5 5-5M5 20h14" />
+  </Icon>
+);
+export const UploadIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M12 16V5M7 9.500l5-5 5 5M5 20h14" />
+  </Icon>
+);
+export const UsersCogIcon = (p: Props) => (
+  <Icon {...p}>
+    <circle cx="12" cy="8" r="3.5" />
+    <path d="M5 20c.7-3.500 3.500-5.500 7-5.500s6.300 2 7 5.500" />
+  </Icon>
+);
+export const ShieldIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M12 3l7.500 3v5.500c0 4.500-3 8-7.500 9.500-4.500-1.500-7.500-5-7.500-9.500V6z" />
+    <path d="M9 12l2.200 2.200L15.200 10" />
+  </Icon>
+);
+export const SettingsIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+    <circle cx="16" cy="7" r="2" />
+    <circle cx="8" cy="17" r="2" />
+  </Icon>
+);
+export const MenuIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M4 7h16M4 12h16M4 17h16" />
+  </Icon>
+);
+export const CommentIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M20 12a8 8 0 01-11.800 7L4 20l1.200-3.800A8 8 0 1120 12z" />
+  </Icon>
+);
+export const CloseIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </Icon>
+);
+export const NewsIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M12 3.500l1.800 4.700 4.700 1.800-4.700 1.800L12 16.500l-1.800-4.700L5.500 10l4.700-1.800z" />
+    <path d="M18.500 15.500v4M16.500 17.500h4" />
+  </Icon>
+);
+export const ClockIcon = (p: Props) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="8.500" />
+    <path d="M12 7.500V12l3 2" />
+  </Icon>
+);

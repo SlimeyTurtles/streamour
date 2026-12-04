@@ -46,17 +46,20 @@ interface RawResult {
   protocol?: string;
 }
 
-/** Searches every configured indexer. Slow ones are given up on after 75 seconds. */
-export async function searchProwlarr(query: string): Promise<ProwlarrResult[]> {
+export interface Indexer {
+  id: number;
+  name: string;
+}
+
+/** The torrent indexers switched on in Prowlarr. */
+export async function listIndexers(): Promise<Indexer[]> {
   const prowlarr = config();
   if (!prowlarr) throw new DownloadServiceError('Search is not set up on this server', 503);
-
-  const url = `${prowlarr.url}/api/v1/search?type=search&limit=100&query=${encodeURIComponent(query)}`;
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await fetch(`${prowlarr.url}/api/v1/indexer`, {
       headers: { 'X-Api-Key': prowlarr.apiKey },
-      signal: AbortSignal.timeout(75_000),
+      signal: AbortSignal.timeout(8_000),
       cache: 'no-store',
     });
   } catch {
@@ -65,6 +68,28 @@ export async function searchProwlarr(query: string): Promise<ProwlarrResult[]> {
   if (!response.ok) {
     throw new DownloadServiceError(`The search service answered ${response.status}`);
   }
+  const raw = (await response.json()) as { id?: number; name?: string; enable?: boolean; protocol?: string }[];
+  return raw
+    .filter(item => item.enable && item.protocol === 'torrent' && typeof item.id === 'number')
+    .map(item => ({ id: item.id!, name: item.name ?? `Indexer ${item.id}` }));
+}
+
+// The proxy in front of the site gives up on a request after 60 seconds, so
+// every indexer gets less than that, and a slow one only loses its own results.
+export const INDEXER_TIMEOUT_MS = 40_000;
+
+async function searchIndexer(
+  prowlarr: { url: string; apiKey: string },
+  indexer: Indexer,
+  query: string
+): Promise<ProwlarrResult[]> {
+  const url = `${prowlarr.url}/api/v1/search?type=search&limit=100&indexerIds=${indexer.id}&query=${encodeURIComponent(query)}`;
+  const response = await fetch(url, {
+    headers: { 'X-Api-Key': prowlarr.apiKey },
+    signal: AbortSignal.timeout(INDEXER_TIMEOUT_MS),
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new Error(`answered ${response.status}`);
   const raw = (await response.json()) as RawResult[];
   return raw
     .filter(item => item.protocol === 'torrent' && item.title)
@@ -75,13 +100,41 @@ export async function searchProwlarr(query: string): Promise<ProwlarrResult[]> {
         size: item.size ?? 0,
         seeders: item.seeders ?? 0,
         leechers: item.leechers ?? 0,
-        indexer: item.indexer ?? '',
+        indexer: item.indexer ?? indexer.name,
         publishDate: item.publishDate ?? null,
         magnetUrl: magnet ?? null,
         downloadUrl: item.downloadUrl && !item.downloadUrl.startsWith('magnet:') ? item.downloadUrl : null,
       };
     })
     .filter(item => item.magnetUrl || item.downloadUrl);
+}
+
+export interface IndexerOutcome {
+  name: string;
+  /** False when the indexer failed or took too long. */
+  answered: boolean;
+  count: number;
+}
+
+/**
+ * Searches every indexer at the same time, each on its own clock: the answer
+ * holds what came back in time, and says which indexers did not make it.
+ */
+export async function searchProwlarr(query: string): Promise<{ results: ProwlarrResult[]; indexers: IndexerOutcome[] }> {
+  const prowlarr = config();
+  if (!prowlarr) throw new DownloadServiceError('Search is not set up on this server', 503);
+  const indexers = await listIndexers();
+  const settled = await Promise.allSettled(indexers.map(indexer => searchIndexer(prowlarr, indexer, query)));
+  const results: ProwlarrResult[] = [];
+  const outcomes = settled.map((outcome, index) => {
+    if (outcome.status === 'fulfilled') results.push(...outcome.value);
+    return {
+      name: indexers[index].name,
+      answered: outcome.status === 'fulfilled',
+      count: outcome.status === 'fulfilled' ? outcome.value.length : 0,
+    };
+  });
+  return { results, indexers: outcomes };
 }
 
 /**

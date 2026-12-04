@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
   recordAttempt(key, SEARCHES_PER_USER);
 
   try {
-    return NextResponse.json({ results: await searchDownloads(query) });
+    return NextResponse.json(await searchDownloads(query));
   } catch (error) {
     if (error instanceof DownloadServiceError) return jsonError(error.message, error.status);
     console.error('Download search failed:', error);

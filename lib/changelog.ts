@@ -12,6 +12,31 @@ export interface ChangelogEntry {
 // Newest first. The first entry's version is the current site version.
 export const changelog: ChangelogEntry[] = [
   {
+    version: '3.0.0',
+    date: '2026-12-03',
+    title: 'Everything in reach',
+    changes: {
+      added: [
+        'A sidebar on wide screens that lists every place you can go, including Downloads, Upload, Users and Admin when you have them; on phones the same list is behind "More" in the tab bar',
+        'Search for a show from the top of any page',
+        'Ratings and comments are now part of the show page and sit under the video while you watch, with the box to add a comment on top and the newest comment first',
+        'While watching: the episode title, comments, Watch together and Next episode are under the video, and the season\'s episodes are listed beside it',
+        'The Friends tab starts with your own profile: your picture, friends, ratings and comments, then friend requests, your friends and people to add',
+        'Admin is a dashboard: people, library, invites, watch parties, newest members and latest comments at a glance',
+        'Downloads shows whether the private connection is up, which search sources are used, the free space, and how healthy each result is; results can be sorted',
+        'Users has totals, a filter box and two columns of people',
+      ],
+      changed: [
+        'Rating is ten stars instead of ten numbered buttons',
+        'Home: the Continue watching row is directly under the episode you were last on',
+        'Downloads are split into "Downloading" and "Finished"',
+      ],
+      fixed: [
+        'Searching for a download no longer fails with a 504 error when one search source is slow: each source is asked separately, and the page names any that did not answer in time',
+      ],
+    },
+  },
+  {
     version: '2.3.0',
     date: '2026-12-02',
     title: 'Upload episodes',

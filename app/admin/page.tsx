@@ -1,340 +1,200 @@
-'use client';
-
-import { useCallback, useState } from 'react';
 import Link from 'next/link';
-import { useLoad } from '@/lib/use-load';
-import PageShell from '@/components/PageShell';
-import { Button, Card, Field, Notice } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api-client';
-import { useMe } from '@/lib/use-me';
+import AppShell from '@/components/AppShell';
+import Avatar from '@/components/Avatar';
+import { CategoriesPanel, InvitesPanel } from '@/components/AdminClient';
+import {
+  ChevronRightIcon,
+  CommentIcon,
+  DownloadIcon,
+  FriendsIcon,
+  ListIcon,
+  PartyIcon,
+  PlayIcon,
+  StarIcon,
+  UploadIcon,
+  UsersCogIcon,
+} from '@/components/icons';
+import { Notice, PageHeader, StatTile } from '@/components/ui';
+import { adminOverview } from '@/lib/admin-overview';
+import { downloadsConfigured } from '@/lib/downloads';
+import { requireViewer } from '@/lib/viewer';
 
-interface InviteRow {
-  id: string;
-  email: string | null;
-  createdBy: string;
-  createdAt: string;
-  expiresAt: string;
-  maxUses: number;
-  useCount: number;
-  status: 'active' | 'used' | 'expired' | 'revoked';
+export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Admin - Streamour' };
+
+function shortDate(date: Date): string {
+  return date.toLocaleDateString('en', { month: 'short', day: 'numeric' });
 }
 
-interface NewInvite {
-  link: string;
-  expiresAt: string;
-  emailed: boolean;
-  emailError: string | null;
-}
+export default async function AdminPage() {
+  const { menu } = await requireViewer();
+  if (menu.role !== 'OWNER') {
+    return (
+      <AppShell me={menu} width="max-w-3xl">
+        <PageHeader title="Admin" />
+        <Notice kind="error">Only owners can open this page.</Notice>
+      </AppShell>
+    );
+  }
+  const overview = await adminOverview();
 
-const STATUS_STYLE: Record<InviteRow['status'], string> = {
-  active: 'text-emerald-400',
-  used: 'text-gray-400',
-  expired: 'text-gray-500',
-  revoked: 'text-gray-500',
-};
-
-function InvitesCard() {
-  const [invites, setInvites] = useState<InviteRow[] | null>(null);
-  const [email, setEmail] = useState('');
-  const [days, setDays] = useState(7);
-  const [maxUses, setMaxUses] = useState(1);
-  const [sendEmail, setSendEmail] = useState(true);
-  const [creating, setCreating] = useState(false);
-  const [created, setCreated] = useState<NewInvite | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const data = await api<{ invites: InviteRow[] }>('/api/admin/invites');
-      setInvites(data.invites);
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }, []);
-  useLoad(load);
-
-  const create = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setCreating(true);
-    setError(null);
-    setCreated(null);
-    setCopied(false);
-    try {
-      const data = await api<Omit<NewInvite, 'link'> & { path: string }>('/api/admin/invites', {
-        method: 'POST',
-        body: { email: email || undefined, expiresInDays: days, maxUses, sendEmail },
-      });
-      setCreated({ ...data, link: `${window.location.origin}${data.path}` });
-      setEmail('');
-      await load();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setCreating(false);
-    }
-  };
-
-  const copy = async (link: string) => {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  };
-
-  const revoke = async (id: string) => {
-    setError(null);
-    try {
-      await api(`/api/admin/invites/${id}`, { method: 'DELETE' });
-      await load();
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  };
+  const tools = [
+    {
+      href: '/users',
+      icon: UsersCogIcon,
+      title: 'Users',
+      text: 'Roles, what each person may do, and disabling accounts.',
+      meta: `${overview.members} ${overview.members === 1 ? 'person' : 'people'}${overview.disabled ? ` · ${overview.disabled} disabled` : ''}`,
+    },
+    {
+      href: '/downloads',
+      icon: DownloadIcon,
+      title: 'Downloads',
+      text: 'Search for a show and download it straight to the server.',
+      meta: downloadsConfigured() ? `${overview.downloads} started so far` : 'Not set up on this server',
+    },
+    {
+      href: '/upload',
+      icon: UploadIcon,
+      title: 'Upload',
+      text: 'Add episode files from this computer to a show.',
+      meta: `${overview.shows} shows in the library`,
+    },
+  ];
 
   return (
-    <Card title="Invites">
-      <p className="text-sm text-gray-400 mb-4">
-        An invite link is the only way to get an account. Anyone holding a link can use it, so send it privately.
-      </p>
-      <form onSubmit={create} className="space-y-4">
-        <Field
-          id="invite-email"
-          label="Email (optional)"
-          type="email"
-          value={email}
-          onChange={e => setEmail(e.target.value)}
-          hint="With an email, the invite only works for that address."
+    <AppShell me={menu} width="max-w-6xl">
+      <PageHeader title="Admin" subtitle="How the site is doing, who is on it, and the tools to run it." />
+
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+        <StatTile
+          label="People"
+          value={overview.members}
+          hint={`${overview.activeThisWeek} active this week`}
+          icon={<FriendsIcon />}
+          tone="good"
         />
-        <div className="flex flex-wrap gap-4">
-          <div>
-            <label htmlFor="invite-days" className="block text-sm font-medium mb-1.5 text-gray-200">
-              Expires in
-            </label>
-            <select
-              id="invite-days"
-              value={days}
-              onChange={e => setDays(Number(e.target.value))}
-              className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2.5 focus:outline-none focus:border-red-500"
-            >
-              <option value={1}>1 day</option>
-              <option value={7}>7 days</option>
-              <option value={30}>30 days</option>
-            </select>
-          </div>
-          {!email && (
-            <div>
-              <label htmlFor="invite-uses" className="block text-sm font-medium mb-1.5 text-gray-200">
-                Can be used by
-              </label>
-              <select
-                id="invite-uses"
-                value={maxUses}
-                onChange={e => setMaxUses(Number(e.target.value))}
-                className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2.5 focus:outline-none focus:border-red-500"
-              >
-                <option value={1}>1 person</option>
-                <option value={5}>5 people</option>
-                <option value={10}>10 people</option>
-              </select>
+        <StatTile
+          label="Library"
+          value={overview.shows}
+          hint={`shows · ${overview.episodes} episodes`}
+          icon={<PlayIcon />}
+        />
+        <StatTile
+          label="Open invites"
+          value={overview.openInvites}
+          hint={overview.openInvites ? 'waiting to be used' : 'none waiting'}
+          icon={<ListIcon />}
+          tone={overview.openInvites ? 'warn' : 'plain'}
+        />
+        <StatTile
+          label="Watch parties"
+          value={overview.openParties}
+          hint={overview.openParties === 1 ? 'room open' : 'rooms open'}
+          icon={<PartyIcon />}
+          tone={overview.openParties ? 'good' : 'plain'}
+        />
+        <StatTile label="Ratings" value={overview.ratings} hint="across shows and episodes" icon={<StarIcon />} />
+        <StatTile label="Comments" value={overview.comments} hint="still visible" icon={<CommentIcon />} />
+        <StatTile label="Downloads" value={overview.downloads} hint="started from the site" icon={<DownloadIcon />} />
+        <StatTile
+          label="Disabled accounts"
+          value={overview.disabled}
+          hint={overview.disabled ? 'cannot sign in' : 'everyone can sign in'}
+          icon={<UsersCogIcon />}
+          tone={overview.disabled ? 'bad' : 'plain'}
+        />
+      </div>
+
+      <section aria-labelledby="admin-tools" className="mt-9">
+        <h2 id="admin-tools" className="text-lg font-bold mb-3">
+          Tools
+        </h2>
+        <ul className="grid gap-3 md:grid-cols-3">
+          {tools.map(tool => {
+            const ToolIcon = tool.icon;
+            return (
+              <li key={tool.href}>
+                <Link
+                  href={tool.href}
+                  className="group flex h-full gap-3 rounded-xl bg-gray-900 hover:bg-gray-800 ring-1 ring-gray-800 p-4 transition-colors"
+                >
+                  <span className="w-10 h-10 shrink-0 rounded-lg bg-gray-800 group-hover:bg-gray-700 text-red-400 flex items-center justify-center">
+                    <ToolIcon />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1 font-semibold">
+                      {tool.title}
+                      <ChevronRightIcon width={16} height={16} className="text-gray-500" />
+                    </span>
+                    <span className="block text-sm text-gray-400 mt-0.5">{tool.text}</span>
+                    <span className="block text-xs text-gray-500 mt-2">{tool.meta}</span>
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <div className="mt-9 grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-start">
+        <InvitesPanel />
+
+        <div className="space-y-6">
+          <section className="rounded-xl bg-gray-900 ring-1 ring-gray-800 p-5">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-lg font-semibold">Newest people</h2>
+              <Link href="/users" className="text-sm text-gray-400 hover:text-white">
+                All users
+              </Link>
             </div>
-          )}
-        </div>
-        {email && (
-          <label className="flex items-center gap-2 text-sm text-gray-300">
-            <input type="checkbox" checked={sendEmail} onChange={e => setSendEmail(e.target.checked)} />
-            Email the invite to them
-          </label>
-        )}
-        <Button type="submit" disabled={creating}>
-          {creating ? 'Creating…' : 'Create invite'}
-        </Button>
-      </form>
+            <ul className="divide-y divide-gray-800">
+              {overview.newest.map(({ user, joinedAt, role }) => (
+                <li key={user.id} className="py-2.5 flex items-center gap-3">
+                  <Avatar name={user.displayName} url={user.avatarUrl} size={32} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium truncate">{user.displayName}</span>
+                    <span className="block text-xs text-gray-500 truncate">
+                      {user.username ? `@${user.username}` : 'no username yet'}
+                      {role === 'OWNER' ? ' · owner' : ''}
+                    </span>
+                  </span>
+                  <span className="text-xs text-gray-400 shrink-0">joined {shortDate(joinedAt)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
 
-      {error && (
-        <div className="mt-4">
-          <Notice kind="error">{error}</Notice>
+          <section className="rounded-xl bg-gray-900 ring-1 ring-gray-800 p-5">
+            <h2 className="text-lg font-semibold mb-3">Latest comments</h2>
+            {overview.recentComments.length === 0 ? (
+              <p className="text-sm text-gray-400">Nobody has commented yet.</p>
+            ) : (
+              <ul className="space-y-4">
+                {overview.recentComments.map(comment => (
+                  <li key={comment.id} className="flex gap-3">
+                    <Avatar name={comment.user.displayName} url={comment.user.avatarUrl} size={28} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs text-gray-400">
+                        <span className="font-semibold text-gray-200">{comment.user.displayName}</span> on{' '}
+                        <Link href={`/show/${comment.showId}`} prefetch={false} className="hover:text-red-300 underline">
+                          {comment.label}
+                        </Link>{' '}
+                        · {shortDate(comment.createdAt)}
+                      </p>
+                      <p className="text-sm text-gray-100 mt-0.5 line-clamp-2 break-words">{comment.body}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
-      )}
-
-      {created && (
-        <div className="mt-5 border border-emerald-800 bg-emerald-950/40 rounded-lg p-4">
-          <p className="text-sm text-emerald-200 mb-2">
-            {created.emailed ? 'Invite emailed. ' : ''}Copy the link now: it is not shown again.
-          </p>
-          {created.emailError && <p className="text-sm text-amber-300 mb-2">{created.emailError}</p>}
-          <div className="flex gap-2">
-            <input
-              readOnly
-              value={created.link}
-              aria-label="Invite link"
-              onFocus={e => e.target.select()}
-              className="flex-1 min-w-0 bg-black/50 border border-gray-700 rounded-lg px-3 py-2 text-sm font-mono"
-            />
-            <Button variant="secondary" small onClick={() => copy(created.link)}>
-              {copied ? 'Copied' : 'Copy'}
-            </Button>
-          </div>
-        </div>
-      )}
+      </div>
 
       <div className="mt-6">
-        {!invites ? (
-          <p className="text-sm text-gray-400">Loading…</p>
-        ) : invites.length === 0 ? (
-          <p className="text-sm text-gray-500">No invites yet.</p>
-        ) : (
-          <ul className="divide-y divide-gray-800">
-            {invites.map(invite => (
-              <li key={invite.id} className="py-3 flex items-center justify-between gap-4">
-                <div className="min-w-0">
-                  <div className="text-sm font-medium truncate">
-                    {invite.email ?? (invite.maxUses > 1 ? `Link for ${invite.maxUses} people` : 'Link')}
-                    <span className={`ml-2 text-xs capitalize ${STATUS_STYLE[invite.status]}`}>{invite.status}</span>
-                  </div>
-                  <div className="text-xs text-gray-500">
-                    Used {invite.useCount} of {invite.maxUses} ·{' '}
-                    {invite.status === 'active' ? 'expires' : 'expiry'} {new Date(invite.expiresAt).toLocaleDateString()}
-                  </div>
-                </div>
-                {invite.status === 'active' && (
-                  <Button variant="danger" small onClick={() => revoke(invite.id)}>
-                    Revoke
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+        <CategoriesPanel />
       </div>
-    </Card>
-  );
-}
-
-function MembersCard() {
-  return (
-    <Card title="Members">
-      <p className="text-sm text-gray-400 mb-4">
-        Roles, what each person may do, and disabling accounts are on the Users page.
-      </p>
-      <Link
-        href="/users"
-        className="inline-flex items-center h-9 px-3 rounded-lg bg-gray-800 hover:bg-gray-700 text-sm font-semibold"
-      >
-        Open Users
-      </Link>
-    </Card>
-  );
-}
-
-interface CategoryShow {
-  name: string;
-  categories: string[];
-}
-
-function CategoryRow({ show, known, onSaved }: { show: CategoryShow; known: string[]; onSaved: () => void }) {
-  const [text, setText] = useState(show.categories.join(', '));
-  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  const id = `categories-${show.name.replace(/\W+/g, '-')}`;
-
-  const save = async () => {
-    setState('saving');
-    try {
-      const data = await api<{ categories: string[] }>('/api/admin/categories', {
-        method: 'PUT',
-        body: { showName: show.name, categories: text.split(',') },
-      });
-      setText(data.categories.join(', '));
-      setState('saved');
-      onSaved();
-    } catch {
-      setState('error');
-    }
-  };
-
-  return (
-    <li className="py-3">
-      <label htmlFor={id} className="block text-sm font-medium mb-1.5">
-        {show.name}
-      </label>
-      <div className="flex gap-2">
-        <input
-          id={id}
-          value={text}
-          onChange={e => {
-            setText(e.target.value);
-            setState('idle');
-          }}
-          list="known-categories"
-          placeholder={known.length > 0 ? known.slice(0, 3).join(', ') : 'Comedy, Animation'}
-          className="flex-1 min-w-0 px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg text-sm focus:outline-none focus:border-red-500"
-        />
-        <Button variant="secondary" small disabled={state === 'saving'} onClick={save}>
-          {state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : 'Save'}
-        </Button>
-      </div>
-      {state === 'error' && <p className="text-sm text-red-400 mt-1.5">Could not save. Try again.</p>}
-    </li>
-  );
-}
-
-function CategoriesCard() {
-  const [data, setData] = useState<{ shows: CategoryShow[]; known: string[] } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      setData(await api<{ shows: CategoryShow[]; known: string[] }>('/api/admin/categories'));
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }, []);
-  useLoad(load);
-
-  return (
-    <Card title="Categories">
-      <p className="text-sm text-gray-400 mb-2">
-        Give each show its categories, separated by commas. They become rows on the home page and filters when
-        browsing.
-      </p>
-      {error && <Notice kind="error">{error}</Notice>}
-      {!data ? (
-        <p className="text-sm text-gray-400">Loading…</p>
-      ) : (
-        <>
-          <datalist id="known-categories">
-            {data.known.map(category => (
-              <option key={category} value={category} />
-            ))}
-          </datalist>
-          <ul className="divide-y divide-gray-800">
-            {data.shows.map(show => (
-              <CategoryRow key={show.name} show={show} known={data.known} onSaved={load} />
-            ))}
-          </ul>
-        </>
-      )}
-    </Card>
-  );
-}
-
-export default function AdminPage() {
-  const { me } = useMe();
-  return (
-    <PageShell title="Admin" me={me}>
-      {!me ? (
-        <p className="text-gray-400">Loading…</p>
-      ) : me.role !== 'OWNER' ? (
-        <Notice kind="error">Only owners can open this page.</Notice>
-      ) : (
-        <div className="space-y-6">
-          <InvitesCard />
-          <MembersCard />
-          <CategoriesCard />
-        </div>
-      )}
-    </PageShell>
+    </AppShell>
   );
 }

@@ -5,7 +5,7 @@ import { FriendFace, friendStatusText } from '@/components/FriendStack';
 import { PosterFallback } from '@/components/PosterCard';
 import { ListButton, RecommendButton, StartPartyButton } from '@/components/ShowActions';
 import ShowEpisodes, { type EpisodeRow } from '@/components/ShowEpisodes';
-import { PlayIcon } from '@/components/icons';
+import { CommentIcon, PlayIcon } from '@/components/icons';
 import { recommendedNames } from '@/lib/activity';
 import { buildCatalog, watchUrl } from '@/lib/catalog';
 import { db } from '@/lib/db';
@@ -70,10 +70,12 @@ export default async function ShowPage({
     };
   });
 
+  const commentTotal = Object.values(social.commentCounts).reduce((sum, count) => sum + count, 0);
+
   return (
     <AppShell me={menu}>
-      <div className="flex flex-col sm:flex-row gap-5 sm:gap-8">
-        <div className="relative w-32 sm:w-52 shrink-0 aspect-[2/3] rounded-xl overflow-hidden bg-gray-800 ring-1 ring-gray-800">
+      <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] sm:grid-cols-[11rem_minmax(0,1fr)] gap-x-4 sm:gap-x-8 gap-y-4 rounded-2xl bg-gray-900 ring-1 ring-gray-800 p-4 sm:p-6">
+        <div className="relative self-start aspect-[2/3] rounded-xl sm:row-span-2 overflow-hidden bg-gray-800 ring-1 ring-gray-800">
           {card.poster ? (
             // eslint-disable-next-line @next/next/no-img-element -- resized by our own /api/img
             <img
@@ -92,8 +94,8 @@ export default async function ShowPage({
           )}
         </div>
 
-        <div className="min-w-0 flex-1">
-          <h1 className="text-3xl sm:text-4xl font-extrabold leading-tight">{show.name}</h1>
+        <div className="min-w-0 self-center sm:self-end">
+          <h1 className="text-2xl sm:text-4xl font-extrabold leading-tight">{show.name}</h1>
           <p className="text-gray-400 mt-2 text-sm">
             {card.seasonCount} season{card.seasonCount === 1 ? '' : 's'} · {card.episodeCount} episode
             {card.episodeCount === 1 ? '' : 's'}
@@ -110,7 +112,7 @@ export default async function ShowPage({
                 <Link
                   key={category}
                   href={`/browse?category=${encodeURIComponent(category)}`}
-                  className="px-2.5 py-1 rounded-full bg-gray-900 ring-1 ring-gray-800 hover:bg-gray-800 text-xs text-gray-300"
+                  className="px-2.5 py-1 rounded-full bg-gray-800 hover:bg-gray-700 text-xs text-gray-300"
                 >
                   {category}
                 </Link>
@@ -118,8 +120,11 @@ export default async function ShowPage({
             </p>
           )}
 
+        </div>
+
+        <div className="min-w-0 col-span-2 sm:col-span-1 sm:col-start-2">
           {current && (
-            <div className="flex flex-wrap gap-2.5 mt-5">
+            <div className="flex flex-wrap gap-2.5">
               <Link
                 href={watchUrl(current.episode.path, title(current.season.name, current.episode.name))}
                 className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg bg-red-600 hover:bg-red-700 font-semibold text-sm transition-colors"
@@ -129,6 +134,12 @@ export default async function ShowPage({
               {menu.permissions.createParties && current.episodeKey && <StartPartyButton episodeKey={current.episodeKey} />}
               <ListButton showName={show.name} initial={card.inList} />
               <RecommendButton showName={show.name} initial={recommended.includes(show.name)} />
+              <a
+                href="#discussion"
+                className="inline-flex items-center justify-center gap-2 h-11 px-4 rounded-lg bg-gray-800 hover:bg-gray-700 text-sm font-semibold whitespace-nowrap"
+              >
+                <CommentIcon /> {commentTotal > 0 ? `${commentTotal} comment${commentTotal === 1 ? '' : 's'}` : 'Rate & comment'}
+              </a>
             </div>
           )}
           {current && (
@@ -138,7 +149,7 @@ export default async function ShowPage({
           )}
 
           {card.friends.length > 0 && (
-            <ul className="flex flex-wrap gap-x-5 gap-y-2 mt-5" aria-label="Friends">
+            <ul className="flex flex-wrap gap-x-5 gap-y-2 mt-5 pt-4 border-t border-gray-800" aria-label="Friends">
               {card.friends.map(badge => (
                 <li key={badge.user.id} className="flex items-center gap-2 text-sm text-gray-300">
                   <FriendFace badge={badge} size={26} />
@@ -157,35 +168,36 @@ export default async function ShowPage({
       </div>
 
       {season && (
-        <section className="mt-8" aria-label="Episodes">
-          {show.seasons.length > 1 && (
-            <nav aria-label="Seasons" className="row-scroll -mx-4 px-4 sm:mx-0 sm:px-0">
-              {show.seasons.map((entry, index) => (
-                <Link
-                  key={entry.name}
-                  href={`/show/${show.id}?season=${index + 1}`}
-                  scroll={false}
-                  aria-current={index === seasonIndex ? 'true' : undefined}
-                  className={`px-4 h-9 inline-flex items-center rounded-full text-sm font-medium whitespace-nowrap ${
-                    index === seasonIndex
-                      ? 'bg-gray-100 text-gray-950'
-                      : 'bg-gray-900 text-gray-300 hover:bg-gray-800 ring-1 ring-gray-800'
-                  }`}
-                >
-                  {entry.name}
-                </Link>
-              ))}
-            </nav>
-          )}
-          <ShowEpisodes
-            key={season.name}
-            showName={show.name}
-            seasonName={season.name}
-            episodes={episodes}
-            canParty={menu.permissions.createParties}
-            initialSocial={social}
-          />
-        </section>
+        <ShowEpisodes
+          key={season.name}
+          showName={show.name}
+          seasonName={season.name}
+          episodes={episodes}
+          canParty={menu.permissions.createParties}
+          initialSocial={social}
+          viewer={{ displayName: menu.displayName, avatarUrl: menu.avatarUrl }}
+          seasonNav={
+            show.seasons.length > 1 ? (
+              <nav aria-label="Seasons" className="row-scroll mt-4 -mx-4 px-4 sm:mx-0 sm:px-0">
+                {show.seasons.map((entry, index) => (
+                  <Link
+                    key={entry.name}
+                    href={`/show/${show.id}?season=${index + 1}`}
+                    scroll={false}
+                    aria-current={index === seasonIndex ? 'true' : undefined}
+                    className={`px-4 h-9 inline-flex items-center rounded-full text-sm font-medium whitespace-nowrap ${
+                      index === seasonIndex
+                        ? 'bg-gray-100 text-gray-950'
+                        : 'bg-gray-900 text-gray-300 hover:bg-gray-800 ring-1 ring-gray-800'
+                    }`}
+                  >
+                    {entry.name}
+                  </Link>
+                ))}
+              </nav>
+            ) : null
+          }
+        />
       )}
     </AppShell>
   );

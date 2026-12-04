@@ -121,3 +121,28 @@ export async function removeTorrent(hash: string, deleteFiles: boolean): Promise
   const response = await post('torrents/delete', { hashes: hash, deleteFiles: String(deleteFiles) });
   if (!response.ok) throw new DownloadServiceError('Could not remove the download');
 }
+
+export interface TransferStatus {
+  /** "connected", "firewalled" or "disconnected", as the client reports it. */
+  connection: string;
+  downloadBytesPerSecond: number;
+  uploadBytesPerSecond: number;
+  /** Free space where downloads are saved, or null when not reported. */
+  freeBytes: number | null;
+}
+
+/** How the torrent client is doing right now. */
+export async function transferStatus(): Promise<TransferStatus> {
+  const response = await call('sync/maindata');
+  if (!response.ok) throw new DownloadServiceError('Could not read the download service status');
+  const data = (await response.json()) as {
+    server_state?: { connection_status?: string; dl_info_speed?: number; up_info_speed?: number; free_space_on_disk?: number };
+  };
+  const state = data.server_state ?? {};
+  return {
+    connection: state.connection_status ?? 'unknown',
+    downloadBytesPerSecond: state.dl_info_speed ?? 0,
+    uploadBytesPerSecond: state.up_info_speed ?? 0,
+    freeBytes: typeof state.free_space_on_disk === 'number' ? state.free_space_on_disk : null,
+  };
+}

@@ -34,8 +34,8 @@ export default async function PartiesPage() {
 
   return (
     <AppShell me={menu}>
-      <h1 className="text-2xl font-bold">Watch parties</h1>
-      <p className="text-gray-400 mt-1 max-w-2xl text-sm">
+      <h1 className="text-2xl sm:text-3xl font-extrabold">Watch parties</h1>
+      <p className="text-gray-400 mt-1.5 max-w-2xl text-sm">
         Everyone in a room sees the same moment. Friends with an account open your link; anyone else joins as a guest
         with the room&apos;s 4-digit code.
       </p>

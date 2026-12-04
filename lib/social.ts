@@ -102,7 +102,7 @@ export async function listComments(
 ): Promise<CommentView[]> {
   const rows = await db.comment.findMany({
     where: { targetKey, deletedAt: null },
-    orderBy: { createdAt: 'asc' },
+    orderBy: { createdAt: 'desc' },
     take: 500,
     include: { user: { select: publicUserSelect } },
   });

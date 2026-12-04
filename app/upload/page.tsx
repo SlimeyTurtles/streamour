@@ -1,4 +1,5 @@
 import AppShell from '@/components/AppShell';
+import { PageHeader } from '@/components/ui';
 import UploadClient from '@/components/UploadClient';
 import { scanLibrary } from '@/lib/library';
 import { uploadsConfigured } from '@/lib/uploads';
@@ -15,13 +16,13 @@ export default async function UploadPage() {
 
   return (
     <AppShell me={menu} width="max-w-3xl">
-      <h1 className="text-2xl font-bold">Upload</h1>
+      <PageHeader title="Upload" subtitle="Add episode files from this computer to a show. They appear in the library when the upload finishes." />
       {!allowed ? (
-        <p className="mt-6 rounded-xl bg-gray-900 ring-1 ring-gray-800 p-5 text-gray-300">
+        <p className="rounded-xl bg-gray-900 ring-1 ring-gray-800 p-5 text-gray-300">
           Your account can&apos;t upload shows. An owner can turn that on for you on the Users page.
         </p>
       ) : !configured ? (
-        <p className="mt-6 rounded-xl bg-gray-900 ring-1 ring-gray-800 p-5 text-gray-300">
+        <p className="rounded-xl bg-gray-900 ring-1 ring-gray-800 p-5 text-gray-300">
           Uploads are not set up on this server.
         </p>
       ) : (

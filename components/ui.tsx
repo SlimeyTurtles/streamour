@@ -4,7 +4,7 @@ import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react
 
 export function Card({ title, children, className = '' }: { title?: string; children: ReactNode; className?: string }) {
   return (
-    <section className={`bg-gray-900/70 border border-gray-800 rounded-xl p-5 sm:p-6 ${className}`}>
+    <section className={`bg-gray-900 ring-1 ring-gray-800 rounded-xl p-5 sm:p-6 ${className}`}>
       {title && <h2 className="text-lg font-semibold mb-4">{title}</h2>}
       {children}
     </section>
@@ -79,6 +79,54 @@ export function Notice({ kind, children }: { kind: 'error' | 'success' | 'info';
   return (
     <div role={kind === 'error' ? 'alert' : 'status'} className={`border px-4 py-3 rounded-lg text-sm ${styles}`}>
       {children}
+    </div>
+  );
+}
+
+/** The title block at the top of a page: name, one line of explanation, and actions on the right. */
+export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 mb-6">
+      <div className="min-w-0">
+        <h1 className="text-2xl sm:text-3xl font-extrabold leading-tight">{title}</h1>
+        {subtitle && <p className="text-sm text-gray-400 mt-1.5 max-w-2xl">{subtitle}</p>}
+      </div>
+      {children && <div className="flex flex-wrap gap-2">{children}</div>}
+    </div>
+  );
+}
+
+const TONE = {
+  plain: 'text-gray-400 bg-gray-800',
+  good: 'text-live bg-gray-800',
+  warn: 'text-rec bg-gray-800',
+  bad: 'text-red-400 bg-gray-800',
+} as const;
+
+/** One number on a dashboard. */
+export function StatTile({
+  label,
+  value,
+  hint,
+  icon,
+  tone = 'plain',
+}: {
+  label: string;
+  value: ReactNode;
+  hint?: ReactNode;
+  icon?: ReactNode;
+  tone?: keyof typeof TONE;
+}) {
+  return (
+    <div className="rounded-xl bg-gray-900 ring-1 ring-gray-800 p-4 flex items-start gap-3 min-w-0">
+      {icon && (
+        <span className={`hidden sm:flex w-9 h-9 shrink-0 rounded-lg items-center justify-center ${TONE[tone]}`}>{icon}</span>
+      )}
+      <div className="min-w-0">
+        <p className="text-xs font-medium text-gray-400">{label}</p>
+        <p className="text-2xl font-extrabold tabular-nums leading-tight mt-0.5 truncate">{value}</p>
+        {hint && <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{hint}</p>}
+      </div>
     </div>
   );
 }
