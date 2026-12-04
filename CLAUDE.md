@@ -40,9 +40,9 @@ streamour/
 │   ├── login/page.tsx            # Sign in (username or email + password; household password while it lasts)
 │   ├── invite/[token]/page.tsx   # Create an account from an invite link
 │   ├── settings/page.tsx         # Profile, picture, password, signed-in devices
-│   ├── admin/page.tsx            # Owners: invites and categories
+│   ├── admin/page.tsx            # Owners: dashboard (numbers from lib/admin-overview.ts), invites, categories
 │   ├── users/page.tsx            # People with "can configure users": roles, permissions, disabling
-│   ├── friends/page.tsx          # Friends, requests, find people
+│   ├── friends/page.tsx          # Your profile and numbers, then requests, friends, add friends
 │   ├── u/[username]/page.tsx     # A member's profile: ratings and comments
 │   ├── party/page.tsx            # Your open watch parties
 │   ├── party/[id]/page.tsx       # A watch party room (also the guest join screen; public route)
@@ -55,7 +55,7 @@ streamour/
 │   ├── layout.tsx, globals.css   # Root layout; design tokens
 │   ├── loading.tsx               # Skeleton shown while a page's data loads
 │   └── page.tsx                  # Home: continue watching, recently watched, rows (server-rendered)
-├── components/                   # AppShell (nav frame), PosterCard, ShowRow, FriendStack, ShowActions, icons, ui.tsx form pieces, ...
+├── components/                   # AppShell (nav frame), Discussion (inline ratings + comments), ProfileHeader, PosterCard, ShowRow, ShowActions, icons, ui.tsx (Card, PageHeader, StatTile, form pieces), ...
 ├── lib/
 │   ├── changelog.ts              # Drives /updates
 │   ├── account-rules.ts          # Username/email/password rules (pure, shared by browser and server)
@@ -212,8 +212,14 @@ The site must stay fast on slow devices and thin connections. Rules that keep it
   send finished HTML. Only the interactive bits are client components (`ShowActions`,
   `ShowEpisodes`, the player, the party room). Don't add a client-side fetch for
   something the server could have rendered.
-- **Every signed-in page sits in `AppShell`** (top nav on wide screens, bottom tab bar on
-  phones). Account pages use `PageShell`, which wraps it.
+- **Every signed-in page sits in `AppShell`**: a sidebar listing every place on wide
+  screens (with search in the header), and on phones a tab bar plus a "More" sheet with
+  the same list. **A new page must be added to `navGroups()` in `components/AppShell.tsx`**
+  (behind its permission); nothing may be reachable only from the avatar menu. Pages start
+  with `PageHeader` (`components/ui.tsx`); dashboards use `StatTile`.
+- **Ratings and comments are shown in the page** with `Discussion` (show page: the show or
+  the season; watch page: the episode). `DiscussionPanel` (a dialog around it) is only for
+  an episode's chip on the show page. Comments are listed newest first.
 - **Never put a library image in an `<img>` at full size.** Use `imageUrl()` /
   `imageSrcSet()` from `lib/images.ts` (they point at `/api/img`), give the `<img>` a
   `width`/`height` and a fixed-aspect box so nothing shifts, and `loading="lazy"` unless it
@@ -282,7 +288,9 @@ kept. Restore with `tools/restore-db.sh`; runbook on the wiki's Home Server page
 | `/api/img/[...path]?w=` | GET | A poster or thumbnail as a JPEG at 160, 320, 480 or 720 wide |
 | `/api/me/watchlist`, `/api/me/recommendations` | PUT | `{ showName, saved }` / `{ showName, recommended }` |
 | `/api/admin/categories` | GET/PUT | Owner: shows with their categories; replace a show's categories |
-| `/api/downloads/search?q=` | GET | Needs `download`: search the indexers (results carry an id, never a link) |
+| `/api/me/profile` | GET | Your own profile as others see it (works without a username) |
+| `/api/downloads/search?q=` | GET | Needs `download`: `{ results, indexers }`; results carry an id, never a link; `indexers` says which answered |
+| `/api/downloads/status` | GET | Needs `download`: indexer names, torrent client connection, speed, free space |
 | `/api/downloads` | GET/POST, DELETE `/[id]` | Needs `download`: list; start `{ resultId, showName, season }`; cancel or clear |
 | `/api/uploads` | POST | Needs `upload`: open an upload `{ showName, season, fileName, size }` |
 | `/api/uploads/[id]` | GET/PUT/POST/DELETE | Bytes received; next chunk (`?offset=`, raw body); finish; cancel |
@@ -355,6 +363,9 @@ table; the torrent is tagged `streamour-<id>`.
   `streamour-downloads-link` (`docker-compose.downloads.yml`, switched on by
   `COMPOSE_FILE` in the server's `.env`). qBittorrent skips its login only for
   `172.31.250.8/29` on that network, so the app has a fixed address there.
+- Each indexer is searched separately with a 40 s limit (`INDEXER_TIMEOUT_MS`): nginx
+  drops a request at 60 s, and one slow indexer must not lose the others' results. Keep
+  any server-side wait in a request under 60 s.
 - Search results are kept on the server and sent to the browser with an id only:
   Prowlarr's links contain its API key.
 - Indexers are added by Avinh in Prowlarr's UI. Don't add indexers yourself (the

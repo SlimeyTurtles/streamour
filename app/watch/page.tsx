@@ -8,7 +8,10 @@ import { attachVideoSource, type VideoSource } from '@/lib/hls-client';
 import { SUBTITLES_OFF, validAudio, validSubtitle } from '@/lib/tracks';
 import { useEpisodeTracks } from '@/lib/use-episode-tracks';
 import TrackMenu from '@/components/TrackMenu';
-import { ArrowLeftIcon, PartyIcon } from '@/components/icons';
+import Link from 'next/link';
+import Discussion from '@/components/Discussion';
+import { ArrowLeftIcon, ChevronRightIcon, CommentIcon, PartyIcon, PlayIcon } from '@/components/icons';
+import { useShowSocial } from '@/lib/use-show-social';
 import { imageUrl } from '@/lib/images';
 
 // TypeScript interfaces for show data
@@ -54,7 +57,6 @@ function WatchPageContent() {
   const [currentSeasonIndex, setCurrentSeasonIndex] = useState<number>(-1);
   const [currentEpisodeIndex, setCurrentEpisodeIndex] = useState<number>(-1);
   const [loading, setLoading] = useState(true);
-  const [thumbnailError, setThumbnailError] = useState(false);
   const [progressRestored, setProgressRestored] = useState(false);
   const [videoError, setVideoError] = useState<string | null>(null);
   const [isMobile, setIsMobile] = useState(false);
@@ -86,6 +88,10 @@ function WatchPageContent() {
   const [startingParty, setStartingParty] = useState(false);
   // Hidden for accounts that may not start watch parties.
   const [canParty, setCanParty] = useState(false);
+  const [viewer, setViewer] = useState<{ displayName: string; avatarUrl: string | null } | null>(null);
+  // Ratings and comments for this episode, shown under the video.
+  const socialKey = videoUrl ? episodeKeyFromVideoPath(videoUrl) : null;
+  const { social, rate, setCommentCount } = useShowSocial(socialKey ? socialKey.split('/')[0] : null);
 
   const audioTrack = validAudio(
     tracks.audio,
@@ -277,7 +283,9 @@ function WatchPageContent() {
     fetch('/api/me')
       .then(response => (response.ok ? response.json() : null))
       .then(data => {
-        if (!cancelled && data?.user?.permissions?.createParties) setCanParty(true);
+        if (cancelled || !data?.user) return;
+        if (data.user.permissions?.createParties) setCanParty(true);
+        setViewer({ displayName: data.user.displayName, avatarUrl: data.user.avatarUrl ?? null });
       })
       .catch(() => {});
     fetchSettings().then(settings => {
@@ -484,8 +492,6 @@ function WatchPageContent() {
       }
     };
 
-    // Reset thumbnail error state when video changes
-    setThumbnailError(false);
     setProgressRestored(false);
     fetchShowData();
   }, [videoUrl]);
@@ -699,12 +705,22 @@ function WatchPageContent() {
 
   const info = parseVideoUrl(videoUrl);
   const hasSubtitles = Boolean(subtitlesUrl);
+  const episodeTitle = info ? info.episodeName.replace(/\.(mp4|mkv)$/i, '') : decodeURIComponent(title);
+  const episodeRating = socialKey ? social.ratings[socialKey] : undefined;
+  const episodeComments = socialKey ? (social.commentCounts[socialKey] ?? 0) : 0;
+  const season = showData && currentSeasonIndex >= 0 ? showData.seasons[currentSeasonIndex] : null;
+  const episodeHref = (episode: Episode) =>
+    `/watch?${new URLSearchParams({
+      video: episode.path,
+      title: `${showData?.name ?? ''} - ${season?.name ?? ''} - ${episode.name}`,
+      ...(episode.subtitles ? { subtitles: episode.subtitles } : {}),
+    }).toString()}`;
   const CONTROL =
     'h-9 px-3 inline-flex items-center gap-2 rounded-lg text-sm font-medium transition-colors';
 
   return (
     <div className="min-h-screen bg-canvas text-gray-50">
-      <header className="h-14 px-3 sm:px-6 flex items-center gap-2 border-b border-gray-800">
+      <header className="h-14 px-3 sm:px-6 flex items-center gap-3 border-b border-gray-800">
         <button
           onClick={() => router.push(showId ? `/show/${showId}` : '/')}
           aria-label={showId ? 'Back to the show' : 'Back to home'}
@@ -712,17 +728,13 @@ function WatchPageContent() {
         >
           <ArrowLeftIcon />
         </button>
-        <div className="min-w-0">
-          <p className="text-xs text-gray-400 truncate">
-            {info ? `${info.showName} · ${info.seasonName}` : 'Streamour'}
-          </p>
-          <h1 className="text-sm sm:text-base font-semibold truncate">
-            {info ? info.episodeName.replace(/\.mp4$/i, '') : decodeURIComponent(title)}
-          </h1>
-        </div>
+        <Link href="/" className="text-xl font-extrabold tracking-tight text-red-500">
+          Streamour
+        </Link>
       </header>
 
-      <main className="mx-auto max-w-6xl sm:px-6 sm:py-6">
+      <main className="mx-auto max-w-[100rem] sm:px-6 lg:px-8 sm:py-6 xl:grid xl:grid-cols-[minmax(0,1fr)_24rem] xl:gap-8">
+        <div className="min-w-0">
         <div className="relative bg-black sm:rounded-xl overflow-hidden">
           {/* Subtitle styles */}
           <style>{`
@@ -820,20 +832,6 @@ function WatchPageContent() {
               Your browser does not support the video tag.
               </video>
 
-          {/* Open this episode as a watch party, straight from the video */}
-          {canParty && (
-          <button
-            onClick={startParty}
-            disabled={startingParty}
-            title="Watch this episode together: open a watch party"
-            className="absolute top-3 right-3 h-10 px-3 inline-flex items-center gap-2 rounded-lg bg-canvas/80 hover:bg-red-600 text-white text-sm font-semibold transition-colors disabled:opacity-60"
-          >
-            <PartyIcon />
-            <span className="hidden sm:inline">{startingParty ? 'Opening room…' : 'Watch together'}</span>
-            <span className="sr-only sm:hidden">Watch together</span>
-          </button>
-          )}
-
           {/* First-time conversion progress */}
           {hlsLoading && (
             <div className="absolute inset-0 flex items-center justify-center bg-black/85" role="status">
@@ -861,7 +859,44 @@ function WatchPageContent() {
         </div>
 
         <div className="px-4 sm:px-0">
-          {/* Audio, subtitles and their settings, in one row under the video */}
+          <h1 className="text-xl sm:text-2xl font-bold mt-4 leading-snug">{episodeTitle}</h1>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3 mt-2">
+            <p className="text-sm text-gray-400 mr-auto">
+              {info && showId ? (
+                <Link href={`/show/${showId}`} className="font-semibold text-gray-100 hover:text-red-300">
+                  {info.showName}
+                </Link>
+              ) : null}
+              {info ? ` · ${info.seasonName}` : ''}
+              {episodeRating?.average != null ? (
+                <span className="text-rec font-semibold"> · ★ {episodeRating.average.toFixed(1)}</span>
+              ) : null}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <a href="#discussion" className={`${CONTROL} bg-gray-800 hover:bg-gray-700 text-gray-50`}>
+                <CommentIcon width={18} height={18} />
+                {episodeComments > 0 ? `${episodeComments} comment${episodeComments === 1 ? '' : 's'}` : 'Rate & comment'}
+              </a>
+              {canParty && (
+                <button
+                  onClick={startParty}
+                  disabled={startingParty}
+                  title="Watch this episode together: open a watch party"
+                  className={`${CONTROL} bg-gray-800 hover:bg-gray-700 text-gray-50 disabled:opacity-60`}
+                >
+                  <PartyIcon width={18} height={18} />
+                  {startingParty ? 'Opening room…' : 'Watch together'}
+                </button>
+              )}
+              {nextEpisodeInfo && (
+                <button onClick={handleNextEpisode} className={`${CONTROL} bg-gray-100 hover:bg-white text-gray-950`}>
+                  Next episode <ChevronRightIcon width={16} height={16} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Audio, subtitles and their settings */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-4">
             <TrackMenu
               idPrefix="watch"
@@ -943,39 +978,20 @@ function WatchPageContent() {
             </div>
           )}
 
-          {/* Up next */}
-          {nextEpisodeInfo && (
-            <button
-              onClick={handleNextEpisode}
-              className="group mt-6 w-full max-w-2xl flex items-center gap-4 text-left rounded-xl bg-gray-900 hover:bg-gray-800 ring-1 ring-gray-800 p-3 transition-colors"
-            >
-              <span className="relative block w-36 sm:w-44 shrink-0 aspect-video rounded-lg overflow-hidden bg-gray-800">
-                {!thumbnailError && (
-                  // eslint-disable-next-line @next/next/no-img-element -- resized by our own /api/img
-                  <img
-                    src={imageUrl(getThumbnailUrl(nextEpisodeInfo.episode.path), 320)}
-                    alt=""
-                    width={320}
-                    height={180}
-                    loading="lazy"
-                    decoding="async"
-                    className="absolute inset-0 w-full h-full object-cover"
-                    onError={() => setThumbnailError(true)}
-                  />
-                )}
-              </span>
-              <span className="min-w-0">
-                <span className="block text-xs font-bold uppercase tracking-wider text-red-400">
-                  Up next{nextEpisodeInfo.isNextSeason ? ' · new season' : ''}
-                </span>
-                <span className="block font-semibold mt-1 line-clamp-2 group-hover:text-red-300">
-                  {nextEpisodeInfo.episode.name}
-                </span>
-                <span className="block text-sm text-gray-400 truncate">
-                  {nextEpisodeInfo.showName} · {nextEpisodeInfo.seasonName}
-                </span>
-              </span>
-            </button>
+          {socialKey && (
+            <section id="discussion" aria-labelledby="discussion-heading" className="mt-8 scroll-mt-4">
+              <h2 id="discussion-heading" className="text-lg font-bold mb-4">
+                Ratings &amp; comments on this episode
+              </h2>
+              <Discussion
+                key={socialKey}
+                targetKey={socialKey}
+                rating={episodeRating}
+                onRate={score => rate(socialKey, score)}
+                onCommentCount={count => setCommentCount(socialKey, count)}
+                viewer={viewer}
+              />
+            </section>
           )}
 
           {/* Keyboard shortcuts: desktop only, tucked away */}
@@ -1004,6 +1020,72 @@ function WatchPageContent() {
             </details>
           )}
         </div>
+        </div>
+
+        {season && (
+          <aside aria-label="Episodes" className="px-4 sm:px-0 mt-8 xl:mt-0 pb-10">
+            <h2 className="text-lg font-bold">{season.name}</h2>
+            <p className="text-sm text-gray-400 mb-3">
+              {season.episodes.length} episode{season.episodes.length === 1 ? '' : 's'}
+            </p>
+            <ol className="space-y-1">
+              {season.episodes.map((episode, index) => {
+                const playing = index === currentEpisodeIndex;
+                const upNext = index === currentEpisodeIndex + 1;
+                return (
+                  <li key={episode.path}>
+                    <Link
+                      href={episodeHref(episode)}
+                      prefetch={false}
+                      aria-current={playing ? 'true' : undefined}
+                      className={`group flex items-center gap-3 p-2 -mx-2 rounded-xl ${playing ? 'bg-gray-900 ring-1 ring-gray-800' : 'hover:bg-gray-900'}`}
+                    >
+                      <span className="relative block w-36 shrink-0 aspect-video rounded-lg overflow-hidden bg-gray-800">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- resized by our own /api/img */}
+                        <img
+                          src={imageUrl(getThumbnailUrl(episode.path), 320)}
+                          alt=""
+                          width={320}
+                          height={180}
+                          loading="lazy"
+                          decoding="async"
+                          className="absolute inset-0 w-full h-full object-cover"
+                          onError={event => {
+                            event.currentTarget.style.visibility = 'hidden';
+                          }}
+                        />
+                        {playing && (
+                          <span className="absolute inset-0 bg-canvas/60 flex items-center justify-center">
+                            <PlayIcon width={20} height={20} />
+                          </span>
+                        )}
+                      </span>
+                      <span className="min-w-0">
+                        {(playing || upNext) && (
+                          <span className={`block text-[11px] font-bold uppercase tracking-wider ${playing ? 'text-gray-400' : 'text-red-400'}`}>
+                            {playing ? 'Now playing' : 'Up next'}
+                          </span>
+                        )}
+                        <span className="block text-sm font-semibold leading-snug line-clamp-2 group-hover:text-red-300">
+                          {episode.name}
+                        </span>
+                        <span className="block text-xs text-gray-400 mt-0.5">Episode {index + 1}</span>
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ol>
+            {nextEpisodeInfo?.isNextSeason && (
+              <button
+                onClick={handleNextEpisode}
+                className="mt-4 w-full h-10 rounded-lg bg-gray-800 hover:bg-gray-700 text-sm font-semibold"
+              >
+                Continue to {nextEpisodeInfo.seasonName}
+              </button>
+            )}
+          </aside>
+        )}
       </main>
     </div>
   );

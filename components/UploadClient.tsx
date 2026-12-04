@@ -175,7 +175,7 @@ export default function UploadClient({ showNames }: { showNames: string[] }) {
   const isNew = showName !== '' && !showNames.includes(showName);
 
   return (
-    <div className="mt-6 space-y-6">
+    <div className="space-y-6">
       <datalist id="upload-show-names">
         {showNames.map(name => (
           <option key={name} value={name} />

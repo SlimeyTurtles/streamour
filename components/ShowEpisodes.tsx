@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import Discussion from './Discussion';
 import DiscussionPanel from './DiscussionPanel';
+import type { CommentViewer } from './CommentThread';
 import SocialChip from './SocialChip';
 import { StartPartyButton } from './ShowActions';
 import { PlayIcon } from './icons';
@@ -30,6 +32,8 @@ export default function ShowEpisodes({
   episodes,
   initialSocial,
   canParty,
+  viewer,
+  seasonNav,
 }: {
   showName: string;
   seasonName: string;
@@ -37,38 +41,34 @@ export default function ShowEpisodes({
   initialSocial: ShowSocial;
   /** Whether the viewer may start watch parties. */
   canParty: boolean;
+  viewer: CommentViewer;
+  /** The season tabs (links rendered by the server), shown above the episodes. */
+  seasonNav?: React.ReactNode;
 }) {
   const { social, rate, setCommentCount } = useShowSocial(showName, initialSocial);
   const [discussion, setDiscussion] = useState<{ targetKey: string; title: string; subtitle?: string } | null>(null);
   const showKey = showTargetKey(showName);
   const seasonKey = seasonTargetKey(showName, seasonName);
+  // What the comments column is about: the whole show, or this season.
+  const [scope, setScope] = useState<'show' | 'season'>('show');
+  const scopeKey = scope === 'show' ? showKey : seasonKey;
 
   return (
-    <>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mt-5 text-sm">
-        <span className="flex items-center gap-2">
-          <span className="text-gray-400">The show</span>
-          <SocialChip
-            label={showName}
-            rating={social.ratings[showKey]}
-            commentCount={social.commentCounts[showKey] ?? 0}
-            onOpen={() => setDiscussion({ targetKey: showKey, title: showName, subtitle: 'The whole show' })}
-          />
-        </span>
-        <span className="flex items-center gap-2">
-          <span className="text-gray-400">{seasonName}</span>
-          <SocialChip
-            label={`${showName}, ${seasonName}`}
-            rating={social.ratings[seasonKey]}
-            commentCount={social.commentCounts[seasonKey] ?? 0}
-            onOpen={() => setDiscussion({ targetKey: seasonKey, title: seasonName, subtitle: showName })}
-          />
-        </span>
-      </div>
+    <div className="mt-8 grid gap-x-10 gap-y-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,27rem)]">
+      <section aria-labelledby="episodes-heading" className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <h2 id="episodes-heading" className="text-xl font-bold">
+            Episodes
+          </h2>
+          <span className="text-sm text-gray-400">
+            {seasonName} · {episodes.length} episode{episodes.length === 1 ? '' : 's'}
+          </span>
+        </div>
+        {seasonNav}
 
-      <ol className="mt-4 divide-y divide-gray-800 border-y border-gray-800">
+      <ol className="mt-4 space-y-1">
         {episodes.map((episode, index) => (
-          <li key={episode.episodeKey} className="flex items-center gap-3 sm:gap-4 py-3">
+          <li key={episode.episodeKey} className="flex items-center gap-3 sm:gap-4 p-2 -mx-2 rounded-xl hover:bg-gray-900">
             <Link
               href={episode.href}
               prefetch={false}
@@ -104,7 +104,10 @@ export default function ShowEpisodes({
               <Link href={episode.href} prefetch={false} className="block font-semibold text-sm sm:text-base leading-snug hover:text-red-300 line-clamp-2">
                 {episode.name}
               </Link>
-              {episode.percent !== null && <p className="text-xs text-gray-400 mt-0.5">{Math.round(episode.percent)}% watched</p>}
+              <p className="text-xs text-gray-400 mt-0.5">
+                Episode {index + 1}
+                {episode.percent !== null && episode.percent >= 1 ? ` · ${Math.round(episode.percent)}% watched` : ''}
+              </p>
               <div className="flex flex-wrap items-center gap-2 mt-2">
                 <SocialChip
                   label={episode.name}
@@ -126,6 +129,47 @@ export default function ShowEpisodes({
           </li>
         ))}
       </ol>
+      </section>
+
+      <section id="discussion" aria-labelledby="discussion-heading" className="min-w-0 scroll-mt-20">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <h2 id="discussion-heading" className="text-xl font-bold">
+            Ratings &amp; comments
+          </h2>
+          <div role="tablist" aria-label="What to rate and discuss" className="inline-flex p-1 rounded-full bg-gray-900 ring-1 ring-gray-800">
+            {(
+              [
+                ['show', 'The show', showKey],
+                ['season', seasonName, seasonKey],
+              ] as const
+            ).map(([value, label, key]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={scope === value}
+                onClick={() => setScope(value)}
+                className={`h-8 px-3.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${
+                  scope === value ? 'bg-gray-100 text-gray-950' : 'text-gray-300 hover:text-white'
+                }`}
+              >
+                {label}
+                {(social.commentCounts[key] ?? 0) > 0 && (
+                  <span className={scope === value ? 'text-gray-600' : 'text-gray-500'}> · {social.commentCounts[key]}</span>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+        <Discussion
+          key={scopeKey}
+          targetKey={scopeKey}
+          rating={social.ratings[scopeKey]}
+          onRate={score => rate(scopeKey, score)}
+          onCommentCount={count => setCommentCount(scopeKey, count)}
+          viewer={viewer}
+        />
+      </section>
 
       {discussion && (
         <DiscussionPanel
@@ -136,8 +180,9 @@ export default function ShowEpisodes({
           onRate={score => rate(discussion.targetKey, score)}
           onCommentCount={count => setCommentCount(discussion.targetKey, count)}
           onClose={() => setDiscussion(null)}
+          viewer={viewer}
         />
       )}
-    </>
+    </div>
   );
 }

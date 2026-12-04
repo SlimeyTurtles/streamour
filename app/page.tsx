@@ -3,7 +3,7 @@ import AppShell from '@/components/AppShell';
 import PosterCard from '@/components/PosterCard';
 import ShowRow from '@/components/ShowRow';
 import { StartPartyButton } from '@/components/ShowActions';
-import { FriendsIcon, ListIcon, PartyIcon, PlayIcon } from '@/components/icons';
+import { PlayIcon } from '@/components/icons';
 import { buildHome, type ContinueItem } from '@/lib/catalog';
 import { imageSrcSet, imageUrl } from '@/lib/images';
 import { formatClock } from '@/lib/party-rules';
@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 
 function ProgressBar({ percent }: { percent: number }) {
   return (
-    <span className="block h-1 rounded-full bg-gray-700 overflow-hidden" aria-hidden="true">
+    <span className="block h-1.5 bg-gray-700 overflow-hidden" aria-hidden="true">
       <span className="block h-full bg-red-500" style={{ width: `${Math.min(100, Math.max(2, percent))}%` }} />
     </span>
   );
@@ -88,14 +88,14 @@ function Hero({ item, canParty }: { item: ContinueItem; canParty: boolean }) {
 
 function ContinueCard({ item }: { item: ContinueItem }) {
   return (
-    <Link href={item.href} prefetch={false} className="group block w-60 sm:w-72">
+    <Link href={item.href} prefetch={false} className="group block w-64 sm:w-80">
       <span className="relative block aspect-video rounded-lg overflow-hidden bg-gray-800 ring-1 ring-gray-800 group-hover:ring-gray-500">
         {item.image && (
           // eslint-disable-next-line @next/next/no-img-element -- resized by our own /api/img
           <img
             src={imageUrl(item.image, 320)}
             srcSet={imageSrcSet(item.image, [320, 480])}
-            sizes="(min-width: 640px) 288px, 240px"
+            sizes="(min-width: 640px) 320px, 256px"
             alt=""
             width={320}
             height={180}
@@ -104,26 +104,21 @@ function ContinueCard({ item }: { item: ContinueItem }) {
             className="absolute inset-0 w-full h-full object-cover"
           />
         )}
-        <span className="absolute left-2 bottom-2 w-8 h-8 rounded-full bg-canvas/80 group-hover:bg-red-600 flex items-center justify-center">
+        <span className="absolute left-2.5 bottom-3.5 w-9 h-9 rounded-full bg-canvas/80 group-hover:bg-red-600 flex items-center justify-center">
           <PlayIcon width={16} height={16} className="ml-0.5" />
         </span>
+        <span className="absolute inset-x-0 bottom-0">
+          <ProgressBar percent={item.percentWatched} />
+        </span>
       </span>
-      <span className="block mt-2">
-        <ProgressBar percent={item.percentWatched} />
-      </span>
-      <span className="block mt-2 text-sm font-semibold truncate group-hover:text-red-300">{item.showName}</span>
+      <span className="block mt-2.5 text-sm font-semibold truncate group-hover:text-red-300">{item.showName}</span>
       <span className="block text-xs text-gray-400 truncate">
         {item.seasonName} · {item.episodeName}
       </span>
+      <span className="block text-xs text-gray-500 mt-0.5">{timeLeft(item)}</span>
     </Link>
   );
 }
-
-const SHORTCUTS = [
-  { href: '/party', label: 'Start a watch party', hint: 'Watch in sync, with chat', icon: PartyIcon },
-  { href: '/friends', label: 'Add friends', hint: 'See what they watch and rate', icon: FriendsIcon },
-  { href: '/list', label: 'My list', hint: 'Shows you saved for later', icon: ListIcon },
-] as const;
 
 export default async function Home() {
   const { user, menu } = await requireViewer();
@@ -154,27 +149,13 @@ export default async function Home() {
         </section>
       )}
 
-      {/* On phones these places are in the tab bar at the bottom of the screen. */}
-      <nav aria-label="Shortcuts" className="hidden md:grid gap-2.5 grid-cols-3 mt-4">
-        {SHORTCUTS.map(shortcut => {
-          const ShortcutIcon = shortcut.icon;
-          return (
-            <Link
-              key={shortcut.href}
-              href={shortcut.href}
-              className="flex items-center gap-3 rounded-xl bg-gray-900 hover:bg-gray-800 ring-1 ring-gray-800 px-4 py-3 transition-colors"
-            >
-              <span className="w-9 h-9 rounded-lg bg-gray-800 text-red-400 flex items-center justify-center shrink-0">
-                <ShortcutIcon />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold">{shortcut.label}</span>
-                <span className="block text-xs text-gray-400 truncate">{shortcut.hint}</span>
-              </span>
-            </Link>
-          );
-        })}
-      </nav>
+      {home.continueWatching.length > 0 && (
+        <ShowRow title="Continue watching">
+          {home.continueWatching.map(item => (
+            <ContinueCard key={item.showId} item={item} />
+          ))}
+        </ShowRow>
+      )}
 
       {home.parties.length > 0 && (
         <ShowRow title="Your watch parties" href="/party">
@@ -197,14 +178,6 @@ export default async function Home() {
                 {party.isHost ? 'You are the host' : `Hosted by ${party.hostName}`}
               </span>
             </Link>
-          ))}
-        </ShowRow>
-      )}
-
-      {home.continueWatching.length > 0 && (
-        <ShowRow title="Keep watching">
-          {home.continueWatching.map(item => (
-            <ContinueCard key={item.showId} item={item} />
           ))}
         </ShowRow>
       )}

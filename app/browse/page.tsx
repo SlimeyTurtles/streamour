@@ -61,7 +61,7 @@ export default async function BrowsePage({
 
   return (
     <AppShell me={menu}>
-      <h1 className="text-2xl font-bold">Browse</h1>
+      <h1 className="text-2xl sm:text-3xl font-extrabold">Browse</h1>
 
       <form action="/browse" method="get" role="search" className="mt-4 flex gap-2 max-w-xl">
         {category && <input type="hidden" name="category" value={category} />}

@@ -18,7 +18,15 @@ import {
   showFolderError,
   type DownloadPhase,
 } from './download-rules';
-import { DownloadServiceError, prowlarrConfigured, resolveTorrent, searchProwlarr, type ProwlarrResult } from './prowlarr';
+import {
+  DownloadServiceError,
+  listIndexers,
+  prowlarrConfigured,
+  resolveTorrent,
+  searchProwlarr,
+  type IndexerOutcome,
+  type ProwlarrResult,
+} from './prowlarr';
 import {
   addTag,
   addTorrent,
@@ -28,7 +36,9 @@ import {
   renameFile,
   skipFiles,
   torrentFiles,
+  transferStatus,
   type Torrent,
+  type TransferStatus,
 } from './qbittorrent';
 
 export { DownloadServiceError };
@@ -73,20 +83,45 @@ function remember(result: ProwlarrResult): string {
   return id;
 }
 
-export async function searchDownloads(query: string): Promise<SearchResult[]> {
-  const results = await searchProwlarr(query);
-  return results
-    .sort((a, b) => b.seeders - a.seeders)
-    .slice(0, 60)
-    .map(result => ({
-      id: remember(result),
-      title: result.title,
-      size: result.size,
-      seeders: result.seeders,
-      leechers: result.leechers,
-      indexer: result.indexer,
-      publishDate: result.publishDate,
-    }));
+export interface SearchOutcome {
+  results: SearchResult[];
+  /** Each indexer asked, and whether it answered in time. */
+  indexers: IndexerOutcome[];
+}
+
+export async function searchDownloads(query: string): Promise<SearchOutcome> {
+  const { results, indexers } = await searchProwlarr(query);
+  return {
+    indexers,
+    results: results
+      .sort((a, b) => b.seeders - a.seeders)
+      .slice(0, 80)
+      .map(result => ({
+        id: remember(result),
+        title: result.title,
+        size: result.size,
+        seeders: result.seeders,
+        leechers: result.leechers,
+        indexer: result.indexer,
+        publishDate: result.publishDate,
+      })),
+  };
+}
+
+export interface DownloadsStatus {
+  /** Names of the indexers search uses; null when the search service is down. */
+  indexers: string[] | null;
+  /** Null when the torrent client is down. */
+  transfer: TransferStatus | null;
+}
+
+/** Whether the two services behind the Downloads page are up, and what they have. */
+export async function downloadsStatus(): Promise<DownloadsStatus> {
+  const [indexers, transfer] = await Promise.allSettled([listIndexers(), transferStatus()]);
+  return {
+    indexers: indexers.status === 'fulfilled' ? indexers.value.map(indexer => indexer.name) : null,
+    transfer: transfer.status === 'fulfilled' ? transfer.value : null,
+  };
 }
 
 export class DownloadError extends Error {

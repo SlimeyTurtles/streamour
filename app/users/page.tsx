@@ -1,10 +1,12 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import Link from 'next/link';
 import { useLoad } from '@/lib/use-load';
 import PageShell from '@/components/PageShell';
 import Avatar from '@/components/Avatar';
-import { Button, Card, Notice } from '@/components/ui';
+import { BrowseIcon } from '@/components/icons';
+import { Button, Card, Notice, StatTile } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api-client';
 import { useMe, type Me } from '@/lib/use-me';
 import { PERMISSIONS, permissionChangeError, type PermissionKey, type PermissionSet } from '@/lib/permissions';
@@ -117,9 +119,9 @@ function MemberCard({ member, me, onChanged }: { member: MemberRow; me: Me; onCh
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <Avatar name={member.displayName} url={member.avatarUrl} />
+          <Avatar name={member.displayName} url={member.avatarUrl} size={44} />
           <div className="min-w-0">
-            <div className={`text-sm font-medium truncate ${member.disabled ? 'text-gray-500 line-through' : ''}`}>
+            <div className={`font-semibold truncate ${member.disabled ? 'text-gray-500 line-through' : ''}`}>
               {member.displayName}
               {member.isYou && <span className="ml-2 text-xs text-gray-400">You</span>}
             </div>
@@ -183,6 +185,7 @@ function MemberCard({ member, me, onChanged }: { member: MemberRow; me: Me; onCh
 
 function Members({ me }: { me: Me }) {
   const [members, setMembers] = useState<MemberRow[] | null>(null);
+  const [filter, setFilter] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -197,14 +200,63 @@ function Members({ me }: { me: Me }) {
 
   if (error) return <Notice kind="error">{error}</Notice>;
   if (!members) return <p className="text-gray-400">Loading…</p>;
+
+  const needle = filter.trim().toLowerCase();
+  const shown = members.filter(
+    member =>
+      !needle ||
+      member.displayName.toLowerCase().includes(needle) ||
+      (member.username ?? '').includes(needle) ||
+      (member.email ?? '').toLowerCase().includes(needle)
+  );
+  const active = members.filter(member => !member.disabled);
+  const owners = members.filter(member => member.role === 'OWNER').length;
+  const count = (key: PermissionKey) => active.filter(member => member.role === 'OWNER' || member.permissions[key]).length;
+
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-gray-400">
-        Choose what each person may do. New accounts can create watch parties and nothing else on this list.
-      </p>
-      {members.map(member => (
-        <MemberCard key={member.id} member={member} me={me} onChanged={load} />
-      ))}
+    <div>
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+        <StatTile label="People" value={active.length} hint={owners === 1 ? '1 owner' : `${owners} owners`} />
+        <StatTile label="Can download shows" value={count('download')} hint="owners included" />
+        <StatTile label="Can upload" value={count('upload')} hint="owners included" />
+        <StatTile
+          label="Disabled"
+          value={members.length - active.length}
+          hint={members.length === active.length ? 'everyone can sign in' : 'cannot sign in'}
+        />
+      </div>
+
+      <div className="mt-7 mb-4 flex flex-wrap items-center justify-between gap-3">
+        <label className="relative block w-full sm:w-80">
+          <span className="sr-only">Filter people</span>
+          <BrowseIcon
+            width={18}
+            height={18}
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none"
+          />
+          <input
+            value={filter}
+            onChange={event => setFilter(event.target.value)}
+            placeholder="Filter by name, username or email"
+            className="w-full h-10 pl-10 pr-3 rounded-lg bg-gray-900 border border-gray-700 text-sm focus:outline-none focus:border-gray-400"
+          />
+        </label>
+        {me.role === 'OWNER' && (
+          <Link href="/admin" className="inline-flex items-center h-10 px-4 rounded-lg bg-red-600 hover:bg-red-700 text-sm font-semibold">
+            Invite someone
+          </Link>
+        )}
+      </div>
+
+      {shown.length === 0 ? (
+        <p className="text-sm text-gray-400">Nobody matches that.</p>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-2 items-start">
+          {shown.map(member => (
+            <MemberCard key={member.id} member={member} me={me} onChanged={load} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -212,7 +264,12 @@ function Members({ me }: { me: Me }) {
 export default function UsersPage() {
   const { me } = useMe();
   return (
-    <PageShell title="Users" me={me}>
+    <PageShell
+      title="Users"
+      subtitle="Choose what each person may do. New accounts can create watch parties and nothing else on this list."
+      me={me}
+      width="max-w-6xl"
+    >
       {!me ? (
         <p className="text-gray-400">Loading…</p>
       ) : !me.permissions.manageUsers ? (

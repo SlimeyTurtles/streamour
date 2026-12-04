@@ -1,10 +1,8 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import Link from 'next/link';
-import Avatar from './Avatar';
-import CommentThread from './CommentThread';
-import RatingControl, { RatingBadge } from './RatingControl';
+import Discussion from './Discussion';
+import type { CommentViewer } from './CommentThread';
 import type { RatingSummary } from '@/lib/social';
 
 /**
@@ -19,6 +17,7 @@ export default function DiscussionPanel({
   onRate,
   onCommentCount,
   onClose,
+  viewer,
 }: {
   title: string;
   subtitle?: string;
@@ -27,6 +26,7 @@ export default function DiscussionPanel({
   onRate: (score: number | null) => void;
   onCommentCount: (count: number) => void;
   onClose: () => void;
+  viewer?: CommentViewer | null;
 }) {
   const closeButton = useRef<HTMLButtonElement>(null);
   // The parent passes a new function each render; keep the latest in a ref so
@@ -61,9 +61,9 @@ export default function DiscussionPanel({
         role="dialog"
         aria-modal="true"
         aria-label={`Ratings and comments for ${title}`}
-        className="bg-gray-950 border border-gray-800 w-full sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl shadow-2xl"
+        className="bg-gray-950 border border-gray-800 w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl"
       >
-        <div className="sticky top-0 bg-gray-950/95 backdrop-blur px-5 py-4 border-b border-gray-800 flex items-start justify-between gap-4">
+        <div className="sticky top-0 bg-gray-950 px-5 py-4 border-b border-gray-800 flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-lg font-semibold truncate">{title}</h2>
             {subtitle && <p className="text-sm text-gray-400 truncate">{subtitle}</p>}
@@ -78,40 +78,8 @@ export default function DiscussionPanel({
           </button>
         </div>
 
-        <div className="px-5 py-5 space-y-6">
-          <section>
-            <div className="flex items-baseline justify-between mb-3">
-              <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-400">Rating</h3>
-              <div className="text-lg">
-                <RatingBadge average={rating?.average ?? null} count={rating?.count ?? 0} />
-              </div>
-            </div>
-            <RatingControl value={rating?.mine ?? null} onChange={onRate} />
-            <p className="text-xs text-gray-500 mt-2">
-              {rating?.mine ? `You gave it ${rating.mine}/10. Press ${rating.mine} again to remove it.` : 'Pick a score from 1 to 10.'}
-            </p>
-            {rating && rating.friends.length > 0 && (
-              <ul className="mt-4 flex flex-wrap gap-2" aria-label="Your friends' ratings">
-                {rating.friends.map(({ user, score }) => (
-                  <li key={user.id}>
-                    <Link
-                      href={user.username ? `/u/${user.username}` : '#'}
-                      className="flex items-center gap-2 bg-gray-900 border border-gray-800 hover:border-gray-600 rounded-full pl-1 pr-3 py-1 text-sm"
-                    >
-                      <Avatar name={user.displayName} url={user.avatarUrl} size={24} />
-                      <span className="truncate max-w-28">{user.displayName}</span>
-                      <span className="text-amber-400 font-semibold">{score}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section>
-            <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-400 mb-3">Comments</h3>
-            <CommentThread key={targetKey} targetKey={targetKey} onCountChange={onCommentCount} />
-          </section>
+        <div className="px-5 py-5">
+          <Discussion targetKey={targetKey} rating={rating} onRate={onRate} onCommentCount={onCommentCount} viewer={viewer} />
         </div>
       </div>
     </div>
